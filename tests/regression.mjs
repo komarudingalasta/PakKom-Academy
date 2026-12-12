@@ -10,3 +10,9 @@ new Function(backupSource+'\n'+"const base={format:'pakkom-course',version:1,cou
 
 await new Function(js.split('\n').find(x=>x.startsWith('function createReadCache('))+';return (async()=>{'+ "let now=0,calls=0;const c=createReadCache(15,()=>now),load=()=>++calls;const a=c.read('a',load),b=c.read('a',load);if(a!==b||await a!==1||await b!==1)throw Error('dedup');if(await c.read('a',load)!==1)throw Error('cache hit');now=16;if(await c.read('a',load)!==2)throw Error('expiry');if(await c.read('b',load)!==3)throw Error('isolation');c.clear();if(await c.read('a',load)!==4)throw Error('clear');try{await c.read('error',()=>{throw Error('expected')});}catch{}if(await c.read('error',load)!==5)throw Error('retry');" +'})()')();
 console.log('PASS six dashboard cache checks');
+
+const cacheSource=js.split('\n').find(x=>x.startsWith('function createReadCache('));
+await new Function(cacheSource+";return (async()=>{const c=createReadCache();c.prime('a',1);c.prime('b',2);c.invalidate('a');if(await c.read('a',()=>3)!==3||await c.read('b',()=>4)!==2)throw Error('targeted invalidation');let resolve;const pending=c.read('x',()=>new Promise(r=>resolve=r));await Promise.resolve();c.clear();c.prime('x',9);resolve(1);await pending;if(await c.read('x',()=>0)!==9)throw Error('stale pending');})()")();
+console.log('PASS targeted invalidation and stale pending isolation');
+const estimateSource=js.split('\n').find(x=>x.startsWith('function usageEstimate('));
+new Function(estimateSource+";for(const n of [36,60,190,300,500]){const x=usageEstimate(n,80,12,2000,20);if(x.reads!==Math.ceil(n*80*1.2+2000)||x.writes!==n*12)throw Error('quota scenario '+n);console.log('PASS quota scenario '+n);}")();
