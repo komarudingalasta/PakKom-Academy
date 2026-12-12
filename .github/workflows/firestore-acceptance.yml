@@ -2,6 +2,7 @@ name: Firestore acceptance
 on:
   push:
     paths:
+      - index.html
       - firestore.rules
       - tests/firestore-rules.mjs
       - .github/workflows/firestore-acceptance.yml
