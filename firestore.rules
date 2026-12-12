@@ -5,15 +5,21 @@ service cloud.firestore {
  function admin(){return signed() && request.auth.token.email == 'komarudingalasta@gmail.com';}
  function student(n){return /databases/$(database)/documents/students/$(n);}
  function link(u){return /databases/$(database)/documents/accountLinks/$(u);}
+ function code(n){return /databases/$(database)/documents/activationCodes/$(n);}
+ function claim(n){return signed() && !exists(link(request.auth.uid)) && getAfter(link(request.auth.uid)).data.nis == n && getAfter(link(request.auth.uid)).data.code == get(code(n)).data.code && !existsAfter(code(n));}
  match /students/{nis} {
- allow read: if admin() || (signed() && resource.data.email == request.auth.token.email);
+ allow read: if admin() || (signed() && resource.data.uid == request.auth.uid);
  allow create, delete: if admin();
- allow update: if admin() || (signed() && resource.data.active == true && resource.data.email == request.auth.token.email && resource.data.uid == '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid && getAfter(link(request.auth.uid)).data.nis == nis);
+ allow update: if admin() || (signed() && resource.data.active == true && resource.data.uid == '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','email']) && request.resource.data.uid == request.auth.uid && request.resource.data.email == request.auth.token.email && claim(nis));
  }
  match /accountLinks/{uid} {
  allow read: if admin() || (signed() && request.auth.uid == uid);
- allow create: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['nis']) && request.resource.data.nis is string && get(student(request.resource.data.nis)).data.uid == '' && get(student(request.resource.data.nis)).data.active == true && get(student(request.resource.data.nis)).data.email == request.auth.token.email && getAfter(student(request.resource.data.nis)).data.uid == uid;
+ allow create: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['nis','code']) && request.resource.data.nis is string && request.resource.data.code is string && get(student(request.resource.data.nis)).data.uid == '' && get(student(request.resource.data.nis)).data.active == true && getAfter(student(request.resource.data.nis)).data.uid == uid && claim(request.resource.data.nis);
  allow update, delete: if admin();
+ }
+ match /activationCodes/{nis} {
+ allow read, create, update: if admin();
+ allow delete: if admin() || (claim(nis) && getAfter(student(nis)).data.uid == request.auth.uid);
  }
  }
 }
