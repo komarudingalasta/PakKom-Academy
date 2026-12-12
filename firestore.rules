@@ -60,6 +60,16 @@ service cloud.firestore {
  }
  }
  match /enrollments/{nis}/progress/{pid} {
+ function moduleAssessment(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid);}
+ function moduleSubmission(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid)/submissions/$(nis);}
+ function submissionCycle(mid){
+ let a = get(moduleSubmission(mid)).data;
+ let v = get(moduleAssessment(mid)).data;
+ return a.get('cycle',1) + (a.state == 'graded' && a.passed == false && a.attempt >= v.maxAttempts ? 1 : 0);
+ }
+ function expectedCycle(mid){
+ return !exists(moduleAssessment(mid)) || get(moduleAssessment(mid)).data.state != 'published' || !exists(moduleSubmission(mid)) ? 1 : submissionCycle(mid);
+ }
  allow read: if admin() || (enrolled(cid) && nis == myNis());
  allow create, update: if admin() || (
  enrolled(cid) && nis == myNis()
@@ -70,6 +80,7 @@ service cloud.firestore {
  && request.resource.data.lessonId.matches('^[A-Za-z0-9]{20}$')
  && pid == request.resource.data.moduleId + '_' + request.resource.data.lessonId
  && request.resource.data.done == true && request.resource.data.get('cycle',1) is int && request.resource.data.get('cycle',1) >= 1
+ && request.resource.data.get('cycle',1) == expectedCycle(request.resource.data.moduleId)
  && modulePublished(cid,request.resource.data.moduleId)
  && get(/databases/$(database)/documents/courses/$(cid)/modules/$(request.resource.data.moduleId)/lessons/$(request.resource.data.lessonId)).data.state == 'published'
  );
