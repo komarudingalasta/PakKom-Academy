@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+ function signed(){return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com';}
+ function admin(){return signed() && request.auth.token.email == 'komarudingalasta@gmail.com';}
+ function student(n){return /databases/$(database)/documents/students/$(n);}
+ function link(u){return /databases/$(database)/documents/accountLinks/$(u);}
+ match /students/{nis} {
+ allow read: if admin() || (signed() && resource.data.email == request.auth.token.email);
+ allow create, delete: if admin();
+ allow update: if admin() || (signed() && resource.data.active == true && resource.data.email == request.auth.token.email && resource.data.uid == '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid && getAfter(link(request.auth.uid)).data.nis == nis);
+ }
+ match /accountLinks/{uid} {
+ allow read: if admin() || (signed() && request.auth.uid == uid);
+ allow create: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['nis']) && request.resource.data.nis is string && get(student(request.resource.data.nis)).data.uid == '' && get(student(request.resource.data.nis)).data.active == true && get(student(request.resource.data.nis)).data.email == request.auth.token.email && getAfter(student(request.resource.data.nis)).data.uid == uid;
+ allow update, delete: if admin();
+ }
+ }
+}
