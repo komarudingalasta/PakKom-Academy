@@ -28,18 +28,23 @@ service cloud.firestore {
  function enrolled(cid){return activeStudent() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data) && exists(/databases/$(database)/documents/courses/$(cid)/enrollments/$(myNis()));}
  function modulePublished(cid,mid){return get(/databases/$(database)/documents/courses/$(cid)/modules/$(mid)).data.state == 'published';}
  match /courses/{cid} {
- match /answerKeys/{kind} { allow read, write: if admin(); }
+ match /answerKeys/{kind} { allow get: if admin() || (enrolled(cid) && get(/databases/$(database)/documents/courses/$(cid)/assessments/$(kind)).data.state == 'published'); allow list, write: if admin(); }
  match /assessments/{kind} {
  allow read: if admin() || (enrolled(cid) && resource.data.state == 'published');
  allow write: if admin();
  match /submissions/{nis} {
  function assessment(){return get(/databases/$(database)/documents/courses/$(cid)/assessments/$(kind)).data;}
- function validSubmission(){return enrolled(cid) && nis == myNis() && assessment().state == 'published' && request.resource.data.keys().hasOnly(['answers','attempt','state','revision']) && request.resource.data.answers is list && request.resource.data.answers.size() == assessment().questions.size() && request.resource.data.answers.hasOnly(['A','B','C','D','E']) && request.resource.data.state == 'pending' && request.resource.data.revision == assessment().revision && request.resource.data.attempt is int && request.resource.data.attempt <= assessment().maxAttempts;}
+ function validSubmission(){return enrolled(cid) && nis == myNis() && assessment().state == 'published' && request.resource.data.keys().hasOnly(['answers','attempt','state','revision','cycle','score','bestScore','passed']) && request.resource.data.answers is list && request.resource.data.answers.size() == assessment().questions.size() && request.resource.data.answers.hasOnly(['A','B','C','D','E']) && request.resource.data.state == 'graded' && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100 && request.resource.data.bestScore is int && request.resource.data.bestScore >= request.resource.data.score && request.resource.data.bestScore <= 100 && request.resource.data.passed == (request.resource.data.bestScore >= assessment().minimum) && request.resource.data.cycle is int && request.resource.data.cycle >= 1 && request.resource.data.attempt >= 1 && request.resource.data.revision == assessment().revision && request.resource.data.attempt is int && request.resource.data.attempt <= assessment().maxAttempts;}
  allow get: if admin() || (enrolled(cid) && nis == myNis());
  allow list: if admin();
- allow create: if admin() || (validSubmission() && request.resource.data.attempt == 1);
- allow update: if admin() || (validSubmission() && resource.data.state == 'graded' && resource.data.passed == false && request.resource.data.attempt == resource.data.attempt + 1);
+ allow create: if admin() || (validSubmission() && request.resource.data.attempt == 1 && request.resource.data.cycle == 1 && request.resource.data.bestScore == request.resource.data.score);
+ allow update: if admin() || (validSubmission() && resource.data.state == 'graded' && request.resource.data.bestScore == (resource.data.get('bestScore',resource.data.get('score',0)) > request.resource.data.score ? resource.data.get('bestScore',resource.data.get('score',0)) : request.resource.data.score) && ((request.resource.data.cycle == resource.data.get('cycle',1) && request.resource.data.attempt == resource.data.attempt + 1) || (kind.matches('module_.*') && resource.data.passed == false && resource.data.attempt >= assessment().maxAttempts && request.resource.data.cycle == resource.data.get('cycle',1)+1 && request.resource.data.attempt == 1)));
  allow delete: if admin();
+ match /history/{hid} {
+ allow read: if admin() || (enrolled(cid) && nis == myNis());
+ allow create: if admin() || (enrolled(cid) && nis == myNis() && request.resource.data == getAfter(/databases/$(database)/documents/courses/$(cid)/assessments/$(kind)/submissions/$(nis)).data);
+ allow update, delete: if admin();
+ }
  }
  }
 
@@ -55,13 +60,13 @@ service cloud.firestore {
  allow read: if admin() || (enrolled(cid) && nis == myNis());
  allow create, update: if admin() || (
  enrolled(cid) && nis == myNis()
- && request.resource.data.keys().hasOnly(['moduleId','lessonId','done'])
+ && request.resource.data.keys().hasOnly(['moduleId','lessonId','done','cycle'])
  && request.resource.data.moduleId is string
  && request.resource.data.lessonId is string
  && request.resource.data.moduleId.matches('^[A-Za-z0-9]{20}$')
  && request.resource.data.lessonId.matches('^[A-Za-z0-9]{20}$')
  && pid == request.resource.data.moduleId + '_' + request.resource.data.lessonId
- && request.resource.data.done == true
+ && request.resource.data.done == true && request.resource.data.get('cycle',1) is int && request.resource.data.get('cycle',1) >= 1
  && modulePublished(cid,request.resource.data.moduleId)
  && get(/databases/$(database)/documents/courses/$(cid)/modules/$(request.resource.data.moduleId)/lessons/$(request.resource.data.lessonId)).data.state == 'published'
  );
