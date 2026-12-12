@@ -42,7 +42,10 @@ service cloud.firestore {
  allow delete: if admin();
  match /history/{hid} {
  allow read: if admin() || (enrolled(cid) && nis == myNis());
- allow create: if admin() || (enrolled(cid) && nis == myNis() && request.resource.data == getAfter(/databases/$(database)/documents/courses/$(cid)/assessments/$(kind)/submissions/$(nis)).data);
+ function parentSubmission(){return /databases/$(database)/documents/courses/$(cid)/assessments/$(kind)/submissions/$(nis);}
+ allow create: if admin() || (enrolled(cid) && nis == myNis()
+ && request.resource.data == getAfter(parentSubmission()).data
+ && (!exists(parentSubmission()) || get(parentSubmission()).data != getAfter(parentSubmission()).data));
  allow update, delete: if admin();
  }
  }
