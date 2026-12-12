@@ -38,29 +38,18 @@ service cloud.firestore {
  }
  match /enrollments/{nis}/progress/{pid} {
  allow read: if admin() || (enrolled(cid) && nis == myNis());
- allow create, update: if admin() || (enrolled(cid) && nis == myNis() && request.resource.data.keys().hasOnly(['moduleId','lessonId','done']) && request.resource.data.moduleId is string && request.resource.data.lessonId is string && request.resource.data.moduleId.matches('^[A-Za-z0-9]{20}
- allow read: if admin() || (activeStudent() && eligible(resource.data));
- allow write: if admin();
- match /enrollments/{nis} {
- allow get: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data));
- allow list: if admin();
- allow create: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data) && request.resource.data.keys().hasOnly(['nis']) && request.resource.data.nis == nis);
- allow update, delete: if admin();
- }
- }
- }
-}) && request.resource.data.lessonId.matches('^[A-Za-z0-9]{20}
- allow read: if admin() || (activeStudent() && eligible(resource.data));
- allow write: if admin();
- match /enrollments/{nis} {
- allow get: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data));
- allow list: if admin();
- allow create: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data) && request.resource.data.keys().hasOnly(['nis']) && request.resource.data.nis == nis);
- allow update, delete: if admin();
- }
- }
- }
-}) && pid == request.resource.data.moduleId + '_' + request.resource.data.lessonId && request.resource.data.done == true && modulePublished(cid,request.resource.data.moduleId) && get(/databases/$(database)/documents/courses/$(cid)/modules/$(request.resource.data.moduleId)/lessons/$(request.resource.data.lessonId)).data.state == 'published');
+ allow create, update: if admin() || (
+ enrolled(cid) && nis == myNis()
+ && request.resource.data.keys().hasOnly(['moduleId','lessonId','done'])
+ && request.resource.data.moduleId is string
+ && request.resource.data.lessonId is string
+ && request.resource.data.moduleId.matches('^[A-Za-z0-9]{20}$')
+ && request.resource.data.lessonId.matches('^[A-Za-z0-9]{20}$')
+ && pid == request.resource.data.moduleId + '_' + request.resource.data.lessonId
+ && request.resource.data.done == true
+ && modulePublished(cid,request.resource.data.moduleId)
+ && get(/databases/$(database)/documents/courses/$(cid)/modules/$(request.resource.data.moduleId)/lessons/$(request.resource.data.lessonId)).data.state == 'published'
+ );
  allow delete: if admin();
  }
  allow read: if admin() || (activeStudent() && eligible(resource.data));
