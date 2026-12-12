@@ -1,0 +1,21 @@
+name: LMS regression
+on:
+  push:
+    paths:
+      - index.html
+      - tests/**
+      - .github/workflows/regression.yml
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/regression.mjs
