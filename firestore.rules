@@ -22,5 +22,18 @@ service cloud.firestore {
  allow list, update, delete: if admin();
  allow create: if admin() || (signed() && request.auth.uid == uid && !exists(link(uid)) && request.resource.data.keys().hasOnly(['nis','name','email']) && request.resource.data.nis is string && request.resource.data.nis.matches('^[A-Za-z0-9_-]{1,40}$') && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100 && request.resource.data.email == request.auth.token.email && get(student(request.resource.data.nis)).data.active == true && get(student(request.resource.data.nis)).data.uid == '' && get(student(request.resource.data.nis)).data.name.trim().lower().replace('\\s+', ' ') == request.resource.data.name);
  }
+ function myNis(){return get(link(request.auth.uid)).data.nis;}
+ function activeStudent(){return signed() && exists(link(request.auth.uid)) && get(student(myNis())).data.active == true && get(student(myNis())).data.uid == request.auth.uid;}
+ function eligible(c){return c.state == 'published' && ((c.audience == 'all' && c.target == '') || (c.audience == 'class' && c.target == get(student(myNis())).data.className) || (c.audience == 'student' && c.target == myNis()));}
+ match /courses/{cid} {
+ allow read: if admin() || (activeStudent() && eligible(resource.data));
+ allow write: if admin();
+ match /enrollments/{nis} {
+ allow get: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data));
+ allow list: if admin();
+ allow create: if admin() || (activeStudent() && nis == myNis() && eligible(get(/databases/$(database)/documents/courses/$(cid)).data) && request.resource.data.keys().hasOnly(['nis']) && request.resource.data.nis == nis);
+ allow update, delete: if admin();
+ }
+ }
  }
 }
