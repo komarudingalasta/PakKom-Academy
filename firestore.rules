@@ -6,20 +6,21 @@ service cloud.firestore {
  function student(n){return /databases/$(database)/documents/students/$(n);}
  function link(u){return /databases/$(database)/documents/accountLinks/$(u);}
  function code(n){return /databases/$(database)/documents/activationCodes/$(n);}
- function claim(n){return signed() && !exists(link(request.auth.uid)) && getAfter(link(request.auth.uid)).data.nis == n && getAfter(link(request.auth.uid)).data.code == get(code(n)).data.code && !existsAfter(code(n));}
  match /students/{nis} {
- allow read: if admin() || (signed() && resource.data.uid == request.auth.uid);
- allow create, delete: if admin();
- allow update: if admin() || (signed() && resource.data.active == true && resource.data.uid == '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','email']) && request.resource.data.uid == request.auth.uid && request.resource.data.email == request.auth.token.email && claim(nis));
+ allow read: if admin() || (signed() && resource.data.uid == request.auth.uid && resource.data.active == true);
+ allow write: if admin();
  }
  match /accountLinks/{uid} {
  allow read: if admin() || (signed() && request.auth.uid == uid);
- allow create: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['nis','code']) && request.resource.data.nis is string && request.resource.data.code is string && get(student(request.resource.data.nis)).data.uid == '' && get(student(request.resource.data.nis)).data.active == true && getAfter(student(request.resource.data.nis)).data.uid == uid && claim(request.resource.data.nis);
- allow update, delete: if admin();
+ allow write: if admin();
  }
  match /activationCodes/{nis} {
- allow read, create, update: if admin();
- allow delete: if admin() || (claim(nis) && getAfter(student(nis)).data.uid == request.auth.uid);
+ allow read, write: if admin();
+ }
+ match /activationRequests/{uid} {
+ allow get: if admin() || (signed() && request.auth.uid == uid);
+ allow list, update, delete: if admin();
+ allow create: if admin() || (signed() && request.auth.uid == uid && !exists(link(uid)) && request.resource.data.keys().hasOnly(['nis','birth','email']) && request.resource.data.nis is string && request.resource.data.nis.matches('^[A-Za-z0-9_-]{1,40}$') && request.resource.data.birth is string && request.resource.data.birth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.email == request.auth.token.email && get(student(request.resource.data.nis)).data.active == true && get(student(request.resource.data.nis)).data.uid == '' && get(code(request.resource.data.nis)).data.birth == request.resource.data.birth);
  }
  }
 }
