@@ -62,17 +62,23 @@ service cloud.firestore {
  match /enrollments/{nis}/progress/{pid} {
  function moduleAssessment(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid);}
  function moduleSubmission(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid)/submissions/$(nis);}
- function submissionCycle(mid){
- let a = get(moduleSubmission(mid)).data;
- let v = get(moduleAssessment(mid)).data;
- return a.get('cycle',1) + (a.state == 'graded' && a.passed == false && a.attempt >= v.maxAttempts ? 1 : 0);
+ function cycleFromSubmission(mid,v){
+ let a = get(moduleSubmission(mid));
+ return a == null ? 1 : a.data.get('cycle',1) + (a.data.state == 'graded' && a.data.passed == false && a.data.attempt >= v.maxAttempts ? 1 : 0);
  }
  function expectedCycle(mid){
- return !exists(moduleAssessment(mid)) || get(moduleAssessment(mid)).data.state != 'published' || !exists(moduleSubmission(mid)) ? 1 : submissionCycle(mid);
+ let v = get(moduleAssessment(mid));
+ return v == null || v.data.state != 'published' ? 1 : cycleFromSubmission(mid,v.data);
+ }
+ function progressEligible(){
+ let l = get(link(request.auth.uid)).data;
+ let st = get(student(l.nis)).data;
+ let c = get(/databases/$(database)/documents/courses/$(cid)).data;
+ return l.nis == nis && st.active == true && st.uid == request.auth.uid && c.state == 'published' && ((c.audience == 'all' && c.target == '') || (c.audience == 'class' && c.target == st.className) || (c.audience == 'student' && c.target == nis)) && exists(/databases/$(database)/documents/courses/$(cid)/enrollments/$(nis));
  }
  allow read: if admin() || (enrolled(cid) && nis == myNis());
  allow create, update: if admin() || (
- enrolled(cid) && nis == myNis()
+ signed() && progressEligible()
  && request.resource.data.keys().hasOnly(['moduleId','lessonId','done','cycle'])
  && request.resource.data.moduleId is string
  && request.resource.data.lessonId is string
