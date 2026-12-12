@@ -34,7 +34,7 @@ service cloud.firestore {
  allow write: if admin();
  match /submissions/{nis} {
  function assessment(){return get(/databases/$(database)/documents/courses/$(cid)/assessments/$(kind)).data;}
- function validSubmission(){return enrolled(cid) && nis == myNis() && assessment().state == 'published' && request.resource.data.keys().hasOnly(['answers','attempt','state','revision']) && request.resource.data.answers is list && request.resource.data.answers.size() == assessment().questions.size() && request.resource.data.answers.hasOnly(['A','B','C','D']) && request.resource.data.state == 'pending' && request.resource.data.revision == assessment().revision && request.resource.data.attempt is int && request.resource.data.attempt <= assessment().maxAttempts;}
+ function validSubmission(){return enrolled(cid) && nis == myNis() && assessment().state == 'published' && request.resource.data.keys().hasOnly(['answers','attempt','state','revision']) && request.resource.data.answers is list && request.resource.data.answers.size() == assessment().questions.size() && request.resource.data.answers.hasOnly(['A','B','C','D','E']) && request.resource.data.state == 'pending' && request.resource.data.revision == assessment().revision && request.resource.data.attempt is int && request.resource.data.attempt <= assessment().maxAttempts;}
  allow get: if admin() || (enrolled(cid) && nis == myNis());
  allow list: if admin();
  allow create: if admin() || (validSubmission() && request.resource.data.attempt == 1);
