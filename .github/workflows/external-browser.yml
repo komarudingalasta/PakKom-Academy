@@ -1,0 +1,16 @@
+name: External browser smoke
+on:
+  push:
+    branches: [v2.7.0-external]
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node ai-backend/tests/external-browser.cjs
