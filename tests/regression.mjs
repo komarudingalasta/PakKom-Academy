@@ -16,3 +16,20 @@ await new Function(cacheSource+";return (async()=>{const c=createReadCache();c.p
 console.log('PASS targeted invalidation and stale pending isolation');
 const estimateSource=js.split('\n').find(x=>x.startsWith('function usageEstimate('));
 new Function(estimateSource+";for(const n of [36,60,190,300,500]){const x=usageEstimate(n,80,12,2000,20);if(x.reads!==Math.ceil(n*80*1.2+2000)||x.writes!==n*12)throw Error('quota scenario '+n);console.log('PASS quota scenario '+n);}")();
+
+const flowSource=js.split('\n').find(l=>l.startsWith('async function learningFlow('));
+const optionSource=js.split('\n').find(l=>l.startsWith('function displayOptionText('));
+const openSource=js.split('\n').find(l=>l.startsWith('function openTest('));
+const submitSource=js.split('\n').find(l=>l.startsWith("$('takeForm').onsubmit="));
+new Function(source+'\n'+optionSource+`
+const assert=(v,m)=>{if(!v)throw Error(m);console.log('PASS '+m)};
+const pre=resultOf(null,0,{minimum:0,maxAttempts:1,revision:'r'},'pre');
+assert(pre.state==='graded'&&pre.passed&&pre.score===0,'zero score pretest');
+assert(!canRetry(pre,{maxAttempts:1},'pre'),'pretest single attempt');
+const q={options:['A. Alpha','B) Beta','C. Gamma','D. Delta','E. Epsilon']};
+assert(displayOptionText(q,0)==='Alpha'&&displayOptionText(q,1)==='Beta','generated option prefixes');
+assert(displayOptionText({options:['B. literal']},0)==='B. literal','preserve unmatched prefix');
+`)();
+if(!flowSource.includes("tests.pre.a?.state==='graded'"))throw Error('pretest gate changed');
+if(!openSource.includes("radio.name='q'+original")||!openSource.includes("radio.value='ABCDE'[j]")||!submitSource.includes("form.get('q'+i)")||!submitSource.includes("x===answers[i]"))throw Error('original answer mapping changed');
+console.log('PASS original question and option mapping source contract');
