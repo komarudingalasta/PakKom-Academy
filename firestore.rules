@@ -59,6 +59,15 @@ service cloud.firestore {
  allow write: if admin();
  }
  }
+ match /enrollments/{nis}/workbooks/{pid} {
+ function validTask(){
+ let d=request.resource.data;
+ return enrolled(cid) && nis==myNis() && d.keys().hasOnly(['moduleId','lessonId','url','submittedAt']) && d.keys().hasAll(['moduleId','lessonId','url','submittedAt']) && d.moduleId is string && d.lessonId is string && d.moduleId.matches('^[A-Za-z0-9]{20}$') && d.lessonId.matches('^[A-Za-z0-9]{20}$') && pid==d.moduleId+'_'+d.lessonId && d.url is string && d.url.size()<=2000 && d.url.matches('https://[^ ]+') && d.submittedAt==request.time && modulePublished(cid,d.moduleId) && get(/databases/$(database)/documents/courses/$(cid)/modules/$(d.moduleId)/lessons/$(d.lessonId)).data.state=='published' && get(/databases/$(database)/documents/courses/$(cid)/modules/$(d.moduleId)/lessons/$(d.lessonId)).data.type=='workbook';
+ }
+ allow read: if admin() || (enrolled(cid) && nis==myNis());
+ allow create,update: if admin() || validTask();
+ allow delete: if admin();
+ }
  match /enrollments/{nis}/progress/{pid} {
  function moduleAssessment(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid);}
  function moduleSubmission(mid){return /databases/$(database)/documents/courses/$(cid)/assessments/$('module_' + mid)/submissions/$(nis);}
