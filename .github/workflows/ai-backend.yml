@@ -1,7 +1,7 @@
 name: AI Backend Regression
 on:
   push:
-    branches: [v2.7.0-ai]
+    branches: [v2.7.0-ai, v2.7.0-external]
   pull_request:
 jobs:
   test:
