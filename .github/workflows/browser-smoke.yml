@@ -1,0 +1,54 @@
+name: Browser smoke
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const html=fs.readFileSync('index.html','utf8');
+          const js=html.split('<script type="module">')[1].split('</script>')[0];
+          const funcs=['shuffleIndices','displayOptionText','openTest'].map(n=>js.split('\n').find(l=>l.startsWith('function '+n+'('))).join('\n');
+          const browser=await chromium.launch();
+          try {
+            for(const width of [390,1280]){
+              const page=await browser.newPage({viewport:{width,height:844}});
+              await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
+              await page.evaluate(code=>{
+                const run=new Function(code+';return openTest');
+                window.testTaking=null;
+                window.$=id=>document.getElementById(id);
+                window.button=(text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b;};
+                window.paragraph=text=>{const p=document.createElement('p');p.textContent=text;return p;};
+                window.renderVisual=()=>{};
+                const questions=Array.from({length:5},(_,i)=>({text:'Question '+i,options:['A. Alpha','B. Beta','C. Gamma','D. Delta','E. Epsilon']}));
+                run()({data:()=>({title:'Browser test',questions,shuffleQuestions:true,shuffleOptions:true})},{},null);
+              },funcs);
+              assert.equal(await page.locator('#takeTest').evaluate(d=>d.open),true);
+              for(let i=0;i<5;i++){
+                const field=page.locator('.examQuestion:visible');
+                const name=await field.locator('input').first().getAttribute('name');
+                const value='ABCDE'[Number(name.slice(1))];
+                await field.locator('input[value="'+value+'"]').check();
+                if(i<4)await page.getByRole('button',{name:'Selanjutnya',exact:true}).click();
+              }
+              assert.deepEqual(await page.locator('#takeForm').evaluate(f=>Array.from({length:5},(_,i)=>new FormData(f).get('q'+i))),['A','B','C','D','E']);
+              await page.close();
+              console.log('PASS browser exam at width '+width);
+            }
+          } finally {await browser.close();}
+          JS
