@@ -1,0 +1,29 @@
+const crypto = require('node:crypto');
+const origin='https://komarudingalasta.github.io';
+async function admin(token){
+ const p=token.split('.'); if(p.length!==3)return false;
+ const h=JSON.parse(Buffer.from(p[0],'base64url')), c=JSON.parse(Buffer.from(p[1],'base64url'));
+ const now=Math.floor(Date.now()/1000);
+ if(h.alg!=='RS256'||typeof h.kid!=='string'||c.aud!=='pakkom-academy'||c.iss!=='https://securetoken.google.com/pakkom-academy'||!c.sub||!Number.isFinite(c.exp)||c.exp<=now||!Number.isFinite(c.iat)||c.iat>now||c.email_verified!==true||c.email!=='komarudingalasta@gmail.com'||c.firebase?.sign_in_provider!=='google.com')return false;
+ const r=await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',{signal:AbortSignal.timeout(10000)});if(!r.ok)return false;
+ const keys=await r.json();if(!Object.hasOwn(keys,h.kid))return false;
+ return crypto.verify('RSA-SHA256',Buffer.from(p[0]+'.'+p[1]),keys[h.kid],Buffer.from(p[2],'base64url'));
+}
+module.exports=async(req,res)=>{
+ res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');res.setHeader('Cache-Control','no-store');
+ if(req.method==='OPTIONS')return res.status(204).end();
+ if(req.method!=='POST')return res.status(405).json({error:'Metode tidak diizinkan'});
+ try{
+ if(!await admin((req.headers.authorization||'').replace(/^Bearer /,'')))return res.status(403).json({error:'Akses administrator diperlukan'});
+ const {topic,level,modules}=req.body||{};
+ if(typeof topic!=='string'||!topic.trim()||topic.length>200||typeof level!=='string'||level.length>80||!Number.isInteger(modules)||modules<2||modules>6)return res.status(400).json({error:'Parameter tidak valid'});
+ if(!process.env.GEMINI_API_KEY||!process.env.GEMINI_MODEL)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
+ const model=process.env.GEMINI_MODEL;if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:'Buat rancangan kursus pendidikan bahasa Indonesia sebagai JSON dengan title, description, objectives (array string), modules (array objek title, objectives, material, workbook). Jangan masukkan data pribadi. Parameter: '+JSON.stringify({topic,level,modules})}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:4096}}),signal:AbortSignal.timeout(45000)});
+ if(r.status===429)return res.status(429).json({error:'Kuota AI tercapai. Coba lagi nanti.'});
+ if(!r.ok)return res.status(502).json({error:'Layanan AI tidak tersedia'});
+ const j=await r.json(),out=JSON.parse(j.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('')||'');
+ if(typeof out.title!=='string'||typeof out.description!=='string'||!Array.isArray(out.objectives)||!Array.isArray(out.modules)||out.modules.length!==modules||!out.modules.every(m=>typeof m.title==='string'&&typeof m.material==='string'&&typeof m.workbook==='string'))return res.status(502).json({error:'Struktur AI tidak valid'});
+ return res.status(200).json({draft:out});
+ }catch{return res.status(502).json({error:'Permintaan AI gagal atau konfigurasi belum siap'});}
+};
