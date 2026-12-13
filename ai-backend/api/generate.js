@@ -19,7 +19,7 @@ module.exports=async(req,res)=>{
  const {topic,level,modules}=req.body||{};
  if(typeof topic!=='string'||!topic.trim()||topic.length>200||typeof level!=='string'||level.length>80||!Number.isInteger(modules)||modules<2||modules>6)return res.status(400).json({error:'Parameter tidak valid'});
  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
- let model=process.env.GEMINI_MODEL||'gemini-2.5-flash';if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
+ let model=process.env.GEMINI_MODEL||'gemini-3.8-flash';if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
  if(inFlight||Date.now()-lastRequest<15000)return res.status(429).json({error:'Tunggu 15 detik sebelum generate ulang.'});
  inFlight=true;lastRequest=Date.now();try{
  const generate=()=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:'Buat rancangan kursus pendidikan bahasa Indonesia sebagai JSON dengan title, description, objectives (array string), modules (array objek title, objectives, material, workbook, questions), pretest dan posttest (array soal). Setiap array soal tepat 3 soal dengan text, options (4 pilihan tanpa awalan huruf), answer (A/B/C/D). Buku kerja berupa instruksi tugas dan pengumpulan tautan HTTPS. Jangan masukkan data pribadi. Parameter: '+JSON.stringify({topic,level,modules})}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:8192}}),signal:AbortSignal.timeout(45000)});
