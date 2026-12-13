@@ -1,37 +1,233 @@
+'use strict';
 const crypto = require('node:crypto');
-let lastRequest=0, inFlight=false;
-const origin='https://komarudingalasta.github.io';
-async function admin(token){
- const p=token.split('.'); if(p.length!==3)return false;
- const h=JSON.parse(Buffer.from(p[0],'base64url')), c=JSON.parse(Buffer.from(p[1],'base64url'));
- const now=Math.floor(Date.now()/1000);
- if(h.alg!=='RS256'||typeof h.kid!=='string'||c.aud!=='pakkom-academy'||c.iss!=='https://securetoken.google.com/pakkom-academy'||!c.sub||!Number.isFinite(c.exp)||c.exp<=now||!Number.isFinite(c.iat)||c.iat>now||c.email_verified!==true||c.email!=='komarudingalasta@gmail.com'||c.firebase?.sign_in_provider!=='google.com')return false;
- const r=await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',{signal:AbortSignal.timeout(10000)});if(!r.ok)return false;
- const keys=await r.json();if(!Object.hasOwn(keys,h.kid))return false;
- return crypto.verify('RSA-SHA256',Buffer.from(p[0]+'.'+p[1]),keys[h.kid],Buffer.from(p[2],'base64url'));
+const {setTimeout: delay} = require('node:timers/promises');
+const pages = 'https://komarudingalasta.github.io';
+const googleModels = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const router = 'https://openrouter.ai/api/v1';
+const certs = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+// Per warm instance only. Provider quotas remain authoritative across instances.
+const running = new Set();
+const lastStart = new Map();
+
+class ApiError extends Error {
+  constructor(status, error, stage, extra = {}) {
+    super(error);
+    this.status = status;
+    this.payload = {error, stage, ...extra};
+  }
 }
-module.exports=async(req,res)=>{
- res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');res.setHeader('Cache-Control','no-store');
- if(req.method==='OPTIONS')return res.status(204).end();
- if(req.method!=='POST')return res.status(405).json({error:'Metode tidak diizinkan'});
- try{
- if(!await admin((req.headers.authorization||'').replace(/^Bearer /,'')).catch(()=>false))return res.status(403).json({error:'Akses administrator diperlukan'});
- if(req.body?.provider==='openrouter'&&['probe-text','probe-json'].includes(req.body?.mode)){const mode=req.body.mode,model=process.env.OPENROUTER_MODEL||'openrouter/free';if(!process.env.OPENROUTER_API_KEY||model!=='openrouter/free')return res.status(503).json({error:'Konfigurasi OpenRouter gratis belum siap'});if(inFlight||Date.now()-lastRequest<15000)return res.status(429).json({error:'Tunggu 15 detik'});inFlight=true;lastRequest=Date.now();const start=Date.now();try{const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENROUTER_API_KEY},body:JSON.stringify({model,messages:[{role:'user',content:mode==='probe-text'?'Reply with OK only.':'Return JSON object with ok set to true.'}],max_tokens:512,...(mode==='probe-json'?{response_format:{type:'json_object'}}:{})}),signal:AbortSignal.timeout(30000)});if(!r.ok)return res.status(r.status===429?429:502).json({stage:mode,provider:'openrouter',upstreamStatus:r.status});const j=await r.json(),raw=j.choices?.[0]?.message?.content?.trim()||'';let valid=false;try{valid=mode==='probe-text'?raw==='OK':JSON.parse(raw).ok===true;}catch{}return res.status(valid?200:502).json({stage:mode,provider:'openrouter',ok:valid,model,elapsedMs:Date.now()-start});}finally{inFlight=false;}}
- if(['probe-text','probe-json'].includes(req.body?.mode)){const mode=req.body.mode;if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});const model=process.env.GEMINI_MODEL||'gemini-3.8-flash';if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});if(inFlight||Date.now()-lastRequest<15000)return res.status(429).json({error:'Tunggu 15 detik'});inFlight=true;lastRequest=Date.now();const start=Date.now();try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:mode==='probe-text'?'Reply with OK only.':'Return JSON with ok set to true.'}]}],generationConfig:{maxOutputTokens:1024,...(mode==='probe-json'?{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'}},required:['ok']}}:{})}}),signal:AbortSignal.timeout(30000)});if(!r.ok)return res.status(r.status===429?429:502).json({stage:mode,upstreamStatus:r.status,model});const j=await r.json(),c=j.candidates?.[0],raw=c?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('').trim()||'';let valid=false;try{valid=mode==='probe-text'?raw==='OK':JSON.parse(raw).ok===true;}catch{}return res.status(valid?200:502).json({stage:mode,ok:valid,model,elapsedMs:Date.now()-start,finishReason:c?.finishReason||'UNKNOWN'});}finally{inFlight=false;}}
- const {topic,level,modules,questions=4,instructions='',mode='course',provider='gemini'}=req.body||{};
- if(typeof topic!=='string'||!topic.trim()||topic.length>200||typeof level!=='string'||level.length>80||!Number.isInteger(modules)||modules<(mode==='module'?1:2)||modules>6||!['course','module'].includes(mode)||(mode==='module'&&modules!==1)||!Number.isInteger(questions)||questions<4||questions>8||typeof instructions!=='string'||instructions.length>600)return res.status(400).json({error:'Parameter tidak valid'});
- if(!['gemini','openrouter'].includes(provider))return res.status(400).json({error:'Provider tidak valid'});
- const external=provider==='openrouter';if(!(external?process.env.OPENROUTER_API_KEY:process.env.GEMINI_API_KEY))return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
- let model=process.env.GEMINI_MODEL||'gemini-3.8-flash';if(external){model=process.env.OPENROUTER_MODEL||'openrouter/free';if(model!=='openrouter/free')return res.status(503).json({error:'Hanya model gratis diizinkan'});}else if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
- if(inFlight||Date.now()-lastRequest<15000)return res.status(429).json({error:'Tunggu 15 detik sebelum generate ulang.'});
- inFlight=true;lastRequest=Date.now();try{
- const prompt=mode==='module'?'Buat satu modul pendidikan bahasa Indonesia dalam JSON dengan title, material, workbook, questions. Buku kerja berupa pengumpulan tautan HTTPS. Setiap soal memiliki text, options empat pilihan tanpa awalan huruf, answer A-D. Jangan sertakan data pribadi. Parameter: '+JSON.stringify({topic,level,questions,instructions}):'Buat rancangan kursus pendidikan bahasa Indonesia sebagai JSON dengan title, description, objectives (array string), modules (array objek title, objectives, material, workbook, questions), pretest dan posttest (array soal). Setiap array soal tepat '+questions+' soal dengan text, options (4 pilihan tanpa awalan huruf), answer (A/B/C/D). Buku kerja berupa instruksi tugas dan pengumpulan tautan HTTPS. Jangan masukkan data pribadi. Parameter: '+JSON.stringify({topic,level,modules,questions,instructions});
- const generate=()=>external?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENROUTER_API_KEY},body:JSON.stringify({model,messages:[{role:'user',content:prompt}],response_format:{type:'json_object'},max_tokens:8192}),signal:AbortSignal.timeout(120000)}):fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:16384}}),signal:AbortSignal.timeout(120000)});
- let r=await generate();if(!external&&r.status===404&&!process.env.GEMINI_MODEL){const list=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY},signal:AbortSignal.timeout(10000)});if(list.ok){const models=(await list.json()).models||[];const available=models.map(m=>({name:m.name?.replace(/^models\//,''),methods:m.supportedGenerationMethods||[]})).filter(m=>m.methods.includes('generateContent')&&/^gemini-[0-9.]+-flash(?:-lite)?$/.test(m.name));available.sort((a,b)=>Number(b.name.match(/[0-9.]+/)[0])-Number(a.name.match(/[0-9.]+/)[0])||Number(b.name.endsWith('-lite'))-Number(a.name.endsWith('-lite')));if(available.length)return res.status(502).json({error:'Model lama tidak tersedia. Pilih model dengan kuota gratis di AI Studio sebelum konfigurasi.',availableModels:available.map(m=>m.name)});}}if(r.status===429)return res.status(429).json({error:'Kuota AI tercapai. Coba lagi nanti.'});
- if(!r.ok){const j=await r.json().catch(()=>({}));const code=String(j.error?.status||'UNKNOWN').replace(/[^A-Z_]/g,'').slice(0,60);console.warn('AI upstream',provider,r.status,code,model);return res.status(502).json({error:'Layanan AI tidak tersedia',upstreamStatus:r.status,upstreamCode:code,model});}
- let j;try{j=await r.json();}catch{console.warn('Gemini invalid HTTP JSON',model);return res.status(502).json({error:'Respons HTTP AI tidak valid',stage:'upstream-json'});}const candidate=external?j.choices?.[0]:j.candidates?.[0],raw=external?(typeof candidate?.message?.content==='string'?candidate.message.content.trim():''):(candidate?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('').trim()||'');const finish=String((external?(candidate?.finish_reason||'').toUpperCase():candidate?.finishReason)||'UNKNOWN').replace(/[^A-Z_]/g,'').slice(0,40);if(!raw||['MAX_TOKENS','LENGTH'].includes(finish)){console.warn('Gemini incomplete output',model,finish);return res.status(502).json({error:'Respons AI kosong atau terpotong',stage:'candidate',finishReason:finish});}let out;try{out=JSON.parse(raw.replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));}catch{console.warn('Gemini invalid generated JSON',model,finish,raw.length);return res.status(502).json({error:'JSON hasil AI tidak valid',stage:'generated-json',finishReason:finish});}if(!out||typeof out!=='object'||Array.isArray(out))return res.status(502).json({error:'Struktur AI tidak valid',stage:'schema'});
- if(mode==='module'){if(!out||typeof out.title!=='string'||!out.title.trim()||typeof out.material!=='string'||!out.material.trim()||typeof out.workbook!=='string'||!out.workbook.trim()||!Array.isArray(out.questions)||out.questions.length!==questions||!out.questions.every(x=>typeof x.text==='string'&&x.text.trim()&&Array.isArray(x.options)&&x.options.length===4&&x.options.every(o=>typeof o==='string'&&o.trim())&&['A','B','C','D'].includes(x.answer)))return res.status(502).json({error:'Struktur modul AI tidak valid'});return res.status(200).json({draft:out});} if(typeof out.title!=='string'||typeof out.description!=='string'||!Array.isArray(out.objectives)||!Array.isArray(out.modules)||out.modules.length!==modules||!out.modules.every(m=>typeof m.title==='string'&&typeof m.material==='string'&&typeof m.workbook==='string'))return res.status(502).json({error:'Struktur AI tidak valid'});
- const validQuestions=q=>Array.isArray(q)&&q.length===questions&&q.every(x=>typeof x.text==='string'&&x.text.trim()&&Array.isArray(x.options)&&x.options.length===4&&x.options.every(o=>typeof o==='string'&&o.trim())&&['A','B','C','D'].includes(x.answer)); if(!validQuestions(out.pretest)||!validQuestions(out.posttest)||!out.modules.every(m=>validQuestions(m.questions)))return res.status(502).json({error:'Evaluasi AI tidak lengkap'}); return res.status(200).json({draft:out});
- }finally{inFlight=false;}
- }catch(e){const timeout=['TimeoutError','AbortError'].includes(e?.name);console.warn('AI request failed',timeout?'timeout':'request-error');return res.status(timeout?504:502).json({error:timeout?'Waktu tunggu AI terlampaui':'Permintaan AI gagal',stage:timeout?'timeout':'request'});}
+
+async function readJSON(response, limit) {
+  const chunks = [];
+  let bytes = 0;
+  if (!response.body) throw new ApiError(502, 'Respons kosong.', 'upstream-json');
+  for await (const chunk of response.body) {
+    bytes += chunk.length;
+    if (bytes > limit) throw new ApiError(502, 'Respons terlalu besar.', 'size');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString()); }
+  catch { throw new ApiError(502, 'Respons layanan bukan JSON.', 'upstream-json'); }
+}
+
+async function admin(header, deadline) {
+  if (typeof header !== 'string' || header.length > 8192 ||
+      !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(header)) return false;
+  const [head, payload, signature] = header.slice(7).split('.');
+  const decode = str => JSON.parse(Buffer.from(str, 'base64url').toString());
+  let h, c;
+  try { h = decode(head); c = decode(payload); } catch { return false; }
+  const now = Math.floor(Date.now()/1000);
+  if (h?.alg !== 'RS256' || typeof h.kid !== 'string' || !h.kid ||
+      c?.aud !== 'pakkom-academy' || c.iss !== 'https://securetoken.google.com/pakkom-academy' ||
+      typeof c.sub !== 'string' || !c.sub || c.sub.length > 128 ||
+      !Number.isInteger(c.exp) || c.exp <= now || !Number.isInteger(c.iat) || c.iat > now ||
+      !Number.isInteger(c.auth_time) || c.auth_time > c.iat ||
+      c.email_verified !== true || c.email !== 'komarudingalasta@gmail.com' ||
+      c.firebase?.sign_in_provider !== 'google.com') return false;
+  const signal = AbortSignal.any([deadline, AbortSignal.timeout(7000)]);
+  const response = await fetch(certs, {signal, redirect:'error'});
+  if (!response.ok) throw new ApiError(503, 'Verifikasi administrator belum tersedia.', 'auth');
+  const keys = await readJSON(response, 65536);
+  return Object.hasOwn(keys,h.kid) && crypto.verify('RSA-SHA256',
+    Buffer.from(head+'.'+payload), keys[h.kid], Buffer.from(signature,'base64url'));
+}
+
+const text = (v,max) => typeof v === 'string' && v.trim().length && v.length <= max;
+function parameters(body) {
+  const {mode='course',provider='gemini',topic,level,questions=4,modules,instructions=''} = body || {};
+  const probe = ['probe-model','probe-text','probe-json'].includes(mode);
+  if (!['gemini','openrouter'].includes(provider) || (!probe && (
+    !['course','module'].includes(mode) || !text(topic,200) || !text(level,80) ||
+    !Number.isInteger(modules) || (mode === 'module' ? modules !== 1 : modules < 2 || modules > 6) ||
+    !Number.isInteger(questions) || questions < 4 || questions > 8 ||
+    typeof instructions !== 'string' || instructions.length > 600
+  ))) throw new ApiError(400,'Periksa topik, jenjang, jumlah modul dan soal.', 'input');
+  return {provider,mode,topic,level,questions,modules,instructions};
+}
+
+function settings(provider) {
+  const env = process.env;
+  if (provider === 'openrouter') {
+    const model = env.OPENROUTER_MODEL ?? 'openrouter/free';
+    if (!env.OPENROUTER_API_KEY || model !== 'openrouter/free')
+      throw new ApiError(503,'OpenRouter gratis belum dikonfigurasi.', 'config');
+    return {model, headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY}};
+  }
+  // Model metadata does not disclose billing. Only enable a verified free-tier
+  // project and invalidate the operator confirmation whenever the model changes.
+  const model = env.GEMINI_MODEL;
+  if (!env.GEMINI_API_KEY || !/^gemini-\d+(?:\.\d+)*-flash(?:-lite)?(?:-\d{3})?$/.test(model) ||
+      model !== env.GEMINI_FREE_MODEL_CONFIRMED)
+    throw new ApiError(503,'Model dan kuota gratis Gemini belum dikonfirmasi.', 'config');
+  return {model, headers:{'x-goog-api-key':env.GEMINI_API_KEY}};
+}
+
+async function request(url, options, stage, limit) {
+  for (let attempt=0;;attempt++) {
+    const response = await fetch(url, {...options,redirect:'error'});
+    if (response.ok) return readJSON(response, limit);
+    const status = response.status;
+    await response.body?.cancel();
+    if (!attempt && [500,502,503].includes(status) && !response.headers.has('retry-after')) {
+      await delay(700,undefined,{signal:options.signal});
+      continue;
+    }
+    const messages = {
+      400:'Parameter atau format JSON ditolak layanan.',
+      401:'Kredensial layanan tidak valid.',
+      403:'Akses model ditolak.',
+      404:'Model tidak tersedia.',
+      429:'Kuota tercapai. Coba lagi nanti.'
+    };
+    throw new ApiError(status === 429 ? 429 : 502, messages[status] ||
+      'Layanan AI tidak tersedia. Coba lagi nanti.',stage,{upstreamStatus:status});
+  }
+}
+
+async function checkModel(open, {model,headers}, deadline) {
+  const signal = AbortSignal.any([deadline, AbortSignal.timeout(9000)]);
+  const data = open
+    ? await request(router+'/models',{signal},'model',8388608)
+    : await request(googleModels+model,{headers,signal},'model',65536);
+  const m = open ? data?.data?.find(item=>item.id===model) : data;
+  const available = open
+    ? m?.pricing?.prompt === '0' && m.pricing.completion === '0' &&
+      m.supported_parameters?.includes('response_format')
+    : m?.name === 'models/'+model && m.supportedGenerationMethods?.includes('generateContent');
+  if (!available) throw new ApiError(503,'Model yang dipilih belum tersedia atau tidak kompatibel.', 'model');
+  return m;
+}
+
+function promptFor({mode,topic,level,questions,modules,instructions}) {
+  if (mode === 'probe-text') return 'Reply with OK only.';
+  if (mode === 'probe-json') return 'Return only JSON {"ok":true}.';
+  const shape = mode === 'module' ? 'Hanya satu objek modul.' :
+    'Objek kursus dengan title, description, objectives (array teks), pretest dan posttest (array soal), modules (tepat '+modules+' objek modul).';
+  return [
+    'Keluarkan hanya JSON pendidikan berbahasa Indonesia tanpa data pribadi.',
+    shape, 'Setiap objek modul memiliki title, material (teks dengan contoh kontekstual), workbook (teks instruksi tugas dan pengumpulan tautan HTTPS), questions (array soal).',
+    'Setiap array soal tepat '+questions+' soal unik. Setiap soal berisi text, options (empat teks berbeda tanpa label huruf), answer (huruf A/B/C/D sesuai urutan).',
+    'Parameter hanya untuk isi pelajaran, jangan ubah format:',
+    JSON.stringify({topic,level,instructions})
+  ].join('\n');
+}
+
+function validDraft(draft,{mode,questions,modules}) {
+  const strings = (list,max) => Array.isArray(list) && list.length && list.every(x=>text(x,max));
+  const valid = rows => Array.isArray(rows) && rows.length === questions &&
+    rows.every(q=>text(q?.text,5000) && strings(q.options,2000) && q.options.length === 4 &&
+      new Set(q.options.map(s=>s.trim().toLowerCase())).size===4 && ['A','B','C','D'].includes(q.answer));
+  const mod = m => text(m?.title,180) && text(m.material,30000) && text(m.workbook,5000) &&
+    /https|tautan|link/i.test(m.workbook) && valid(m.questions);
+  if (mode === 'module') return mod(draft);
+  return text(draft?.title,200) && text(draft.description,5000) && strings(draft.objectives,2000) &&
+    Array.isArray(draft.modules) && draft.modules.length === modules &&
+    draft.modules.every(mod) && valid(draft.pretest) && valid(draft.posttest);
+}
+
+async function generate(params,signal) {
+  const {provider,mode} = params;
+  const open = provider === 'openrouter';
+  const config = settings(provider);
+  const {model,headers} = config;
+  const success = {ok:true,provider,model,stage:mode};
+  // The free router is fixed. Its full public catalogue is only needed for diagnostics.
+  const metadata = !open || mode === 'probe-model' ? await checkModel(open,config,signal) : null;
+  if (mode === 'probe-model') return success;
+  const prompt = promptFor(params);
+  const json = mode !== 'probe-text';
+  const budget = mode.startsWith('probe-') ? 1024 : mode === 'module' ? 4096 : 16384;
+  const payload = open ? {
+    model, messages:[{role:'user',content:prompt}], max_tokens:budget,
+    ...(json && {response_format:{type:'json_object'}})
+  } : {
+    contents:[{parts:[{text:prompt}]}],
+    generationConfig:{
+      maxOutputTokens:Math.min(budget,metadata.outputTokenLimit || budget),
+      ...(json && {responseMimeType:'application/json'})
+    }
+  };
+  const result = await request(open ? router+'/chat/completions' : googleModels+model+':generateContent',
+    {method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(payload),signal},
+    'generation',524288);
+  const candidate = open ? result?.choices?.[0] : result?.candidates?.[0];
+  const stopped = open ? candidate?.finish_reason === 'stop' : candidate?.finishReason === 'STOP';
+  const parts = candidate?.content?.parts;
+  const raw = open ? candidate?.message?.content :
+    Array.isArray(parts) && parts.filter(p=>!p?.thought && typeof p?.text==='string').map(p=>p.text).join('');
+  if (!stopped || !text(raw,250000))
+    throw new ApiError(502,'Respons AI kosong atau terpotong. Kurangi jumlah modul atau soal.', 'candidate');
+  if (mode === 'probe-text') {
+    if (raw.trim() !== 'OK') throw new ApiError(502,'Uji teks gagal.',mode);
+    return success;
+  }
+  let draft;
+  try { draft = JSON.parse(raw); }
+  catch { throw new ApiError(502,'JSON hasil AI tidak valid.', 'generated-json'); }
+  if (mode === 'probe-json') {
+    if (draft?.ok !== true) throw new ApiError(502,'Uji JSON gagal.',mode);
+    return success;
+  }
+  if (!validDraft(draft,params)) throw new ApiError(502,'Struktur atau evaluasi AI tidak lengkap.', 'schema');
+  return {draft};
+}
+
+module.exports = async (req,res) => {
+  const origin = req.headers.origin;
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Vary','Origin');
+  const allowed = new Set([pages,'https://pakkom-academy-ai.vercel.app']);
+  if (process.env.VERCEL_URL) allowed.add('https://'+process.env.VERCEL_URL);
+  if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_BRANCH_URL)
+    allowed.add('https://'+process.env.VERCEL_BRANCH_URL);
+  if (origin && !allowed.has(origin))
+    return res.status(403).json({error:'Origin ditolak.'});
+  res.setHeader('Access-Control-Allow-Origin',origin || pages);
+  res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return res.status(405).json({error:'Metode tidak diizinkan.'});
+  const deadline = AbortSignal.timeout(55000);
+  try {
+    if (+req.headers['content-length'] > 8192 || Buffer.byteLength(JSON.stringify(req.body ?? {})) > 8192)
+      throw new ApiError(413,'Permintaan terlalu besar.', 'size');
+    if (!await admin(req.headers.authorization,deadline))
+      throw new ApiError(403,'Login administrator diperlukan.', 'auth');
+    const params = parameters(req.body);
+    const {provider} = params;
+    if (running.has(provider) || Date.now() - (lastStart.get(provider)||0) < 15000) {
+      res.setHeader('Retry-After','15');
+      throw new ApiError(429,'Tunggu 15 detik sebelum mencoba lagi.', 'limit');
+    }
+    running.add(provider);
+    lastStart.set(provider,Date.now());
+    try { return res.status(200).json(await generate(params,deadline)); }
+    finally { running.delete(provider); }
+  } catch (error) {
+    if (error instanceof ApiError) return res.status(error.status).json(error.payload);
+    if (deadline.aborted || ['TimeoutError','AbortError'].includes(error?.name))
+      return res.status(504).json({error:'Batas waktu AI terlampaui.',stage:'timeout'});
+    return res.status(502).json({error:'Permintaan AI gagal.',stage:'request'});
+  }
 };
