@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+let lastRequest=0, inFlight=false;
 const origin='https://komarudingalasta.github.io';
 async function admin(token){
  const p=token.split('.'); if(p.length!==3)return false;
@@ -19,11 +20,14 @@ module.exports=async(req,res)=>{
  if(typeof topic!=='string'||!topic.trim()||topic.length>200||typeof level!=='string'||level.length>80||!Number.isInteger(modules)||modules<2||modules>6)return res.status(400).json({error:'Parameter tidak valid'});
  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
  const model=process.env.GEMINI_MODEL||'gemini-2.5-flash';if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
+ if(inFlight||Date.now()-lastRequest<15000)return res.status(429).json({error:'Tunggu 15 detik sebelum generate ulang.'});
+ inFlight=true;lastRequest=Date.now();try{
  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:'Buat rancangan kursus pendidikan bahasa Indonesia sebagai JSON dengan title, description, objectives (array string), modules (array objek title, objectives, material, workbook, questions), pretest dan posttest (array soal). Setiap array soal tepat 3 soal dengan text, options (4 pilihan tanpa awalan huruf), answer (A/B/C/D). Buku kerja berupa instruksi tugas dan pengumpulan tautan HTTPS. Jangan masukkan data pribadi. Parameter: '+JSON.stringify({topic,level,modules})}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:8192}}),signal:AbortSignal.timeout(45000)});
  if(r.status===429)return res.status(429).json({error:'Kuota AI tercapai. Coba lagi nanti.'});
  if(!r.ok)return res.status(502).json({error:'Layanan AI tidak tersedia'});
  const j=await r.json(),out=JSON.parse(j.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('')||'');
  if(typeof out.title!=='string'||typeof out.description!=='string'||!Array.isArray(out.objectives)||!Array.isArray(out.modules)||out.modules.length!==modules||!out.modules.every(m=>typeof m.title==='string'&&typeof m.material==='string'&&typeof m.workbook==='string'))return res.status(502).json({error:'Struktur AI tidak valid'});
  const validQuestions=q=>Array.isArray(q)&&q.length===3&&q.every(x=>typeof x.text==='string'&&x.text.trim()&&Array.isArray(x.options)&&x.options.length===4&&x.options.every(o=>typeof o==='string'&&o.trim())&&['A','B','C','D'].includes(x.answer)); if(!validQuestions(out.pretest)||!validQuestions(out.posttest)||!out.modules.every(m=>validQuestions(m.questions)))return res.status(502).json({error:'Evaluasi AI tidak lengkap'}); return res.status(200).json({draft:out});
+ }finally{inFlight=false;}
  }catch{return res.status(502).json({error:'Permintaan AI gagal atau konfigurasi belum siap'});}
 };
