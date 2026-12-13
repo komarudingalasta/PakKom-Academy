@@ -4,7 +4,13 @@ on:
     paths:
       - index.html
       - firestore.rules
-      - tests/firestore-rules.mjs
+      - tests/**
+      - .github/workflows/firestore-acceptance.yml
+  pull_request:
+    paths:
+      - index.html
+      - firestore.rules
+      - tests/**
       - .github/workflows/firestore-acceptance.yml
   workflow_dispatch:
 permissions:
