@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict'),handler=require('../api/generate.js');
+function response(){return {headers:{},setHeader(k,v){this.headers[k]=v},status(n){this.code=n;return this},json(v){this.body=v;return this},end(){return this}}}
+for(const [method,authorization,expected] of [['GET','',405],['OPTIONS','',204],['POST','',403],['POST','Bearer invalid',403],['POST','Bearer a.b.c',403]])test(method+' '+authorization,async()=>{const r=response();await handler({method,headers:{authorization}},r);assert.equal(r.code,expected);assert.equal(r.headers['Cache-Control'],'no-store');});
