@@ -16,3 +16,56 @@ await new Function(cacheSource+";return (async()=>{const c=createReadCache();c.p
 console.log('PASS targeted invalidation and stale pending isolation');
 const estimateSource=js.split('\n').find(x=>x.startsWith('function usageEstimate('));
 new Function(estimateSource+";for(const n of [36,60,190,300,500]){const x=usageEstimate(n,80,12,2000,20);if(x.reads!==Math.ceil(n*80*1.2+2000)||x.writes!==n*12)throw Error('quota scenario '+n);console.log('PASS quota scenario '+n);}")();
+
+const flowSource=js.split('\n').find(l=>l.startsWith('async function learningFlow('));
+const optionSource=js.split('\n').find(l=>l.startsWith('function displayOptionText('));
+const openSource=js.split('\n').find(l=>l.startsWith('function openTest('));
+const submitSource=js.split('\n').find(l=>l.startsWith("$('takeForm').onsubmit="));
+new Function(source+'\n'+optionSource+`
+const assert=(v,m)=>{if(!v)throw Error(m);console.log('PASS '+m)};
+const pre=resultOf(null,0,{minimum:0,maxAttempts:1,revision:'r'},'pre');
+assert(pre.state==='graded'&&pre.passed&&pre.score===0,'zero score pretest');
+assert(!canRetry(pre,{maxAttempts:1},'pre'),'pretest single attempt');
+const q={options:['A. Alpha','B) Beta','C. Gamma','D. Delta','E. Epsilon']};
+assert(displayOptionText(q,0)==='Alpha'&&displayOptionText(q,1)==='Beta','generated option prefixes');
+assert(displayOptionText({options:['B. literal']},0)==='B. literal','preserve unmatched prefix');
+`)();
+if(!flowSource.includes("tests.pre.a?.state==='graded'"))throw Error('pretest gate changed');
+if(!openSource.includes("radio.name='q'+original")||!openSource.includes("radio.value='ABCDE'[j]")||!submitSource.includes("form.get('q'+i)")||!submitSource.includes("x===answers[i]"))throw Error('original answer mapping changed');
+console.log('PASS original question and option mapping source contract');
+
+/* Execute the actual exam renderer with a minimal DOM and verify original answer identity. */
+new Function(source+'\n'+optionSource+'\n'+openSource+`
+class Node {
+ constructor(){this.children=[];this.style={};this.hidden=false;}
+ append(...nodes){this.children.push(...nodes);}
+ replaceChildren(){this.children=[];}
+ querySelector(s){if(s==='input:checked')return this.children.flatMap(n=>n.children||[]).find(n=>n.type==='radio'&&n.checked);return this.submit;}
+ setAttribute(){}
+ scrollIntoView(){}
+ showModal(){}
+}
+const nodes=Object.fromEntries(['takeHeading','questionList','takeForm','takeTest'].map(k=>[k,new Node()]));
+nodes.takeForm.submit=new Node();
+const $=k=>nodes[k],document={createElement:()=>new Node()},paragraph=text=>({text}),renderVisual=()=>{},button=(text,click)=>Object.assign(new Node(),{text,click});
+let testTaking;
+const questions=Array.from({length:5},(_,i)=>({text:'Q'+i,options:['A. Alpha','B. Beta','C. Gamma','D. Delta','E. Epsilon']}));
+const correct=['A','B','C','D','E'];
+for(const shuffleQuestions of [false,true])for(const shuffleOptions of [false,true]){
+ const originalRandom=Math.random;Math.random=()=>0;
+ try{openTest({data:()=>({title:'Test',questions,shuffleQuestions,shuffleOptions})},{},null);}finally{Math.random=originalRandom;}
+ const fields=nodes.questionList.children.filter(n=>n.className==='examQuestion');
+ if(fields.length!==5)throw Error('question count');
+ const form=new Map();
+ fields.forEach((f,i)=>{
+ const original=testTaking.order[i],radios=f.children.filter(n=>n.children?.[0]?.type==='radio').map(n=>n.children[0]);
+ if(radios.length!==5||radios.some(r=>r.name!=='q'+original)||new Set(radios.map(r=>r.value)).size!==5)throw Error('rendered identity');
+ if(shuffleOptions&&radios[0].value==='A')throw Error('options not shuffled');
+ const selected=radios.find(r=>r.value===correct[original]);selected.checked=true;form.set(selected.name,selected.value);
+ });
+ const answers=questions.map((_,i)=>form.get('q'+i));
+ if(answers.some((a,i)=>a!==correct[i]))throw Error('rendered answers mismatch');
+ if(shuffleQuestions&&testTaking.order[0]===0)throw Error('questions not shuffled');
+}
+console.log('PASS actual exam renderer: four shuffle combinations and original answer identity');
+`)();
