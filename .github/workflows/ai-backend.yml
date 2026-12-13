@@ -1,0 +1,14 @@
+name: AI Backend Regression
+on:
+  push:
+    branches: [v2.7.0-ai]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test ai-backend/tests/*.test.cjs
