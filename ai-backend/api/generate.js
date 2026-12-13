@@ -14,11 +14,11 @@ module.exports=async(req,res)=>{
  if(req.method==='OPTIONS')return res.status(204).end();
  if(req.method!=='POST')return res.status(405).json({error:'Metode tidak diizinkan'});
  try{
- if(!await admin((req.headers.authorization||'').replace(/^Bearer /,'')))return res.status(403).json({error:'Akses administrator diperlukan'});
+ if(!await admin((req.headers.authorization||'').replace(/^Bearer /,'')).catch(()=>false))return res.status(403).json({error:'Akses administrator diperlukan'});
  const {topic,level,modules}=req.body||{};
  if(typeof topic!=='string'||!topic.trim()||topic.length>200||typeof level!=='string'||level.length>80||!Number.isInteger(modules)||modules<2||modules>6)return res.status(400).json({error:'Parameter tidak valid'});
- if(!process.env.GEMINI_API_KEY||!process.env.GEMINI_MODEL)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
- const model=process.env.GEMINI_MODEL;if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
+ if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Konfigurasi AI belum lengkap'});
+ const model=process.env.GEMINI_MODEL||'gemini-2.5-flash';if(!/^gemini-[a-z0-9.-]+$/.test(model))return res.status(503).json({error:'Model tidak valid'});
  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:'Buat rancangan kursus pendidikan bahasa Indonesia sebagai JSON dengan title, description, objectives (array string), modules (array objek title, objectives, material, workbook). Jangan masukkan data pribadi. Parameter: '+JSON.stringify({topic,level,modules})}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:4096}}),signal:AbortSignal.timeout(45000)});
  if(r.status===429)return res.status(429).json({error:'Kuota AI tercapai. Coba lagi nanti.'});
  if(!r.ok)return res.status(502).json({error:'Layanan AI tidak tersedia'});
