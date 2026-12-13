@@ -1,0 +1,19 @@
+name: AI Backend Regression
+on:
+  push:
+    branches: [v2.7.0-ai, v2.7.0-external]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test ai-backend/tests/*.test.cjs
+
+      - run: |
+          node --check ai-backend/api/generate.js
+          node -e 'const fs=require("fs");const s=fs.readFileSync("index.html","utf8");const m=[...s.matchAll(/<script\b[^>]*type="module"[^>]*>([\s\S]*?)<\/script>/g)];if(!m.length)throw Error("Missing module script");m.forEach((x,i)=>fs.writeFileSync("/tmp/academy-"+i+".mjs",x[1]));'
+          for f in /tmp/academy-*.mjs; do node --check "$f" || exit 1; done

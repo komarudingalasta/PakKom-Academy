@@ -1,0 +1,187 @@
+{
+  "title": "Uji AI External — Aritmetika",
+  "description": "Kursus sintetis untuk pengujian, jangan dipublikasikan.",
+  "objectives": [
+    "Menghitung penjumlahan dan pengurangan"
+  ],
+  "modules": [
+    {
+      "title": "Penjumlahan",
+      "material": "Penjumlahan menggabungkan bilangan. Contoh: 2+3=5.",
+      "workbook": "Kerjakan lima penjumlahan dan kirim tautan HTTPS hasil tugas.",
+      "questions": [
+        {
+          "text": "Hasil 2+3?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "B"
+        },
+        {
+          "text": "Hasil 4+2?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "C"
+        },
+        {
+          "text": "Hasil 7-3?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "A"
+        },
+        {
+          "text": "Hasil 8-1?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "D"
+        }
+      ]
+    },
+    {
+      "title": "Pengurangan",
+      "material": "Pengurangan mencari selisih. Contoh: 7-3=4.",
+      "workbook": "Kerjakan lima pengurangan dan kirim tautan HTTPS hasil tugas.",
+      "questions": [
+        {
+          "text": "Hasil 2+3?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "B"
+        },
+        {
+          "text": "Hasil 4+2?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "C"
+        },
+        {
+          "text": "Hasil 7-3?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "A"
+        },
+        {
+          "text": "Hasil 8-1?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "answer": "D"
+        }
+      ]
+    }
+  ],
+  "pretest": [
+    {
+      "text": "Hasil 2+3?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "B"
+    },
+    {
+      "text": "Hasil 4+2?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "C"
+    },
+    {
+      "text": "Hasil 7-3?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "A"
+    },
+    {
+      "text": "Hasil 8-1?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "D"
+    }
+  ],
+  "posttest": [
+    {
+      "text": "Hasil 2+3?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "B"
+    },
+    {
+      "text": "Hasil 4+2?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "C"
+    },
+    {
+      "text": "Hasil 7-3?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "A"
+    },
+    {
+      "text": "Hasil 8-1?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "answer": "D"
+    }
+  ]
+}
