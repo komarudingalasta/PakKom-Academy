@@ -1,0 +1,7 @@
+{
+  "buildCommand": "node build-preview.cjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/generate.js": { "maxDuration": 60 }
+  }
+}
