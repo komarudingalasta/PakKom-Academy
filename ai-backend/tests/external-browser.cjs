@@ -18,7 +18,7 @@ async function smoke(browser, viewport, isMobile) {
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => d.type()==='prompt'?d.accept('https://www.youtube.com/watch?v=abcdefghijk'):d.accept());
   // Fulfil every request in process. Synthetic credentials must never reach a live service.
-  let failure = false, failStage = null, schemaOnce = false, limitOnce = false;
+  let failure = false, failStage = null, schemaOnce = false, limitOnce = false, jsonOnce = false;
   await page.route('**/*', async route => {
     const req = route.request();
     if (req.url() === 'https://external.test/') {
@@ -38,6 +38,7 @@ async function smoke(browser, viewport, isMobile) {
     const params = req.postDataJSON();
     calls.push({ ...params, authorization: req.headers().authorization });
     if (failure || params.mode === failStage) return route.fulfill({ headers, status: 429, json: { error: 'Kuota habis' } });
+    if(jsonOnce && params.mode==='outline'){jsonOnce=false;return route.fulfill({headers,status:502,json:{error:'Invalid JSON',stage:'generated-json'}});}
     if (schemaOnce && params.mode === 'assessment') { schemaOnce=false; return route.fulfill({headers,status:502,json:{error:'Invalid schema',stage:'schema'}}); }
     if (limitOnce && params.mode === 'assessment' && params.topic.startsWith('Posttest:')) { limitOnce=false; return route.fulfill({headers,status:429,json:{error:'Internal limit',stage:'limit'}}); }
     const draft = params.mode === 'assessment' ? {questions:course.pretest} : params.mode === 'module'
@@ -212,9 +213,11 @@ const loadCourses=async()=>{},status=()=>{};
   await dialog.getByPlaceholder(/Jenjang/).fill('SMP');
   await dialog.getByRole('spinbutton').fill('2');
   const startEvaluation=calls.length;
+  jsonOnce=true;
   await button('Generate dengan Gemini').click();
   for(let i=0;i<5;i++){await page.clock.runFor(17000);await page.waitForTimeout(100);}
-  assert.deepEqual(calls.slice(startEvaluation).map(c=>c.mode),['outline','assessment','assessment']);
+  assert.deepEqual(calls.slice(startEvaluation).map(c=>c.mode),['outline','outline','assessment','assessment']);
+  assert.match(calls[startEvaluation+1].instructions,/JSON valid/);
   assert.equal((await cachedDraft()).modules.length,0);
   await button('Simpan draft').click();
   await dialog.waitFor({state:'detached'});
