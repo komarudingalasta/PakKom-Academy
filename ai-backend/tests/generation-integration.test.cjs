@@ -57,9 +57,11 @@ for (const provider of ['gemini','openrouter']) {
   for (const [mode,raw,status] of [
     ['probe-model','',200],['probe-text','OK',200],['probe-json','{"ok":true}',200],
     ['probe-json','{"ok":false}',502],['module',JSON.stringify(mod),200],
+    ['outline',JSON.stringify({title:course.title,description:course.description,objectives:course.objectives,modules:course.modules.map(m=>({title:m.title}))}),200],
+    ['assessment',JSON.stringify({questions:course.pretest}),200],
     ['course',JSON.stringify(course),200],['module',JSON.stringify({...mod,questions:[]}),502]
   ]) test('mock '+provider+' '+mode+' '+status,async t=>{
-    const result = await setup(t,{raw})({...body,provider,mode,modules:mode==='module'?1:2});
+    const result = await setup(t,{raw})({...body,provider,mode,modules:['module','assessment'].includes(mode)?1:2});
     assert.equal(result.status,status);
     assert.equal(result.calls.length,mode==='probe-model'?0:1);
     if (mode==='probe-model') return;
@@ -74,7 +76,7 @@ for (const provider of ['gemini','openrouter']) {
 
 for (const status of [400,401,403,404,429,500,502,503]) test('upstream '+status,async t=>{
   const r = await setup(t,{statuses:[status,status]})();
-  assert.equal(r.status,status===429?429:502);
+  assert.equal(r.status,status===429?429:status===503?503:502);
   assert.equal(r.data.upstreamStatus,status);
   assert.equal(r.calls.length,status>=500?2:1);
   assert.doesNotMatch(JSON.stringify(r.data),/DO NOT SHOW/);
