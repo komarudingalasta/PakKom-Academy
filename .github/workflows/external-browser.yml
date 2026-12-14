@@ -15,4 +15,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node ai-backend/tests/external-browser.cjs
 
-      - run: node ai-backend/tests/visual-browser.cjs
+      - if: always()
+        run: node ai-backend/tests/visual-browser.cjs
