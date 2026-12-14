@@ -170,7 +170,8 @@ async function generate(params,signal) {
     contents:[{parts:[{text:prompt}]}],
     generationConfig:{
       maxOutputTokens:Math.min(budget,metadata.outputTokenLimit || budget),
-      ...(json && {responseMimeType:'application/json'})
+      ...(json && {responseMimeType:'application/json'}),
+      ...(mode==='assessment' && {responseSchema:{type:'OBJECT',required:['questions'],properties:{questions:{type:'ARRAY',minItems:params.questions,maxItems:params.questions,items:{type:'OBJECT',required:['text','options','answer'],properties:{text:{type:'STRING'},options:{type:'ARRAY',minItems:4,maxItems:4,items:{type:'STRING'}},answer:{type:'STRING',enum:['A','B','C','D']}}}}}}})
     }
   };
   const result = await request(open ? router+'/chat/completions' : googleModels+model+':generateContent',
@@ -193,6 +194,9 @@ async function generate(params,signal) {
   if (mode === 'probe-json') {
     if (draft?.ok !== true) throw new ApiError(502,'Uji JSON gagal.',mode);
     return success;
+  }
+  if (mode==='assessment' && Array.isArray(draft?.questions)) {
+    for (const q of draft.questions) if(q && typeof q.answer==='string') q.answer=q.answer.trim().toUpperCase();
   }
   if (!validDraft(draft,params)) throw new ApiError(502,'Struktur atau evaluasi AI tidak lengkap.', 'schema');
   return {draft};
