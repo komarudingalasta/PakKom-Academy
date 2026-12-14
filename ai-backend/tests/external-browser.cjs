@@ -16,7 +16,7 @@ async function smoke(browser, viewport, isMobile) {
   page.setDefaultTimeout(5000);
   const calls = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  page.on('dialog', d => d.type()==='prompt'?d.accept('https://www.youtube.com/watch?v=abcdefghijk'):d.accept());
   // Fulfil every request in process. Synthetic credentials must never reach a live service.
   let failure = false, failStage = null, schemaOnce = false, limitOnce = false;
   await page.route('**/*', async route => {
@@ -128,7 +128,10 @@ const loadCourses=async()=>{},status=()=>{};
     assert.equal(calls[start].questions, 4);
     assert.equal(calls[start].authorization, 'Bearer synthetic-token');
     await title.fill('Edit ' + provider);
+    await dialog.locator('summary').first().click();
+    await button('+ Tambah video').first().click();
     const before = await cachedDraft();
+    assert.equal(before.modules[0].lessons.filter(l=>l.type==='video').length,1);
     await checkLayout();
     failure = true;
     await generate.click();
@@ -154,11 +157,13 @@ const loadCourses=async()=>{},status=()=>{};
     const after = await cachedDraft();
     assert.deepEqual(after.modules[1], before.modules[1]);
     assert.equal(after.modules[0].data.title, 'Modul revisi');
+    assert.deepEqual(after.modules[0].lessons.filter(l=>l.type==='video').map(l=>l.url),before.modules[0].lessons.filter(l=>l.type==='video').map(l=>l.url));
     assert.deepEqual(after.course, before.course);
     await button('Simpan draft').click();
     await dialog.waitFor({ state: 'detached' });
     const writes = await page.evaluate(() => window.writes);
     assert.equal(writes[0].data.state, 'draft');
+    assert.equal(writes.filter(w=>w.data.type==='video').length,1);
     assert.equal(writes[0].data.title, 'Edit ' + provider);
     assert.equal(writes.find(w => w.path.endsWith('/assessments/pre')).data.minimum, 0);
     assert.equal(writes.filter(w => w.path.includes('/answerKeys/')).length, 4);
