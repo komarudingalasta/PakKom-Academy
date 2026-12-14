@@ -176,11 +176,11 @@ async function runAI(request,accept,revision){
  try{
    const token=await auth.currentUser.getIdToken();
    const endpoint=location.hostname.endsWith('.vercel.app')?'/api/generate':'https://pakkom-academy-ai.vercel.app/api/generate';
-   let lastStart=0;
+   let lastStart=0, activeStage='';
    async function part(data,label){
    const wait=Math.max(0,16000-(Date.now()-lastStart));
    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
-   report(label);lastStart=Date.now();
+   activeStage=label;report(label);lastStart=Date.now();
    const response=await fetch(endpoint,{
      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
      body:JSON.stringify({...payload,...data}),signal:AbortSignal.timeout(150000)
@@ -194,7 +194,8 @@ async function runAI(request,accept,revision){
        503:'Layanan belum siap.',504:'Waktu tunggu AI terlampaui.'
      }[response.status]||'Layanan AI tidak tersedia.';
      const stage=typeof problem?.stage==='string'&&/^[a-z-]{1,40}$/.test(problem.stage)?' · '+problem.stage:'';
-     throw Object.assign(new Error(reason+' (HTTP '+response.status+stage+')'),{safeAI:true});
+     const upstream=Number.isInteger(problem?.upstreamStatus)?' · Gemini HTTP '+problem.upstreamStatus:'';
+     throw Object.assign(new Error(activeStage+' '+reason+' (HTTP '+response.status+stage+upstream+')'),{safeAI:true});
    }
    return (await response.json()).draft;
    }
