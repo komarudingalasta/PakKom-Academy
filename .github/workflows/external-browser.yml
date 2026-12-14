@@ -1,7 +1,7 @@
 name: External browser smoke
 on:
   push:
-    branches: [v2.7.0-external, v2.7.0-ai, v2.8-visual-learning]
+    branches: [v2.7.0-external, v2.7.0-ai, v2.8-visual-learning, v2.9-integrated-learning]
   workflow_dispatch:
 jobs:
   browser:
