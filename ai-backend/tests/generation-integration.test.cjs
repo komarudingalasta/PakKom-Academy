@@ -70,6 +70,13 @@ for (const provider of ['gemini','openrouter']) {
       assert.equal(call.body.model,free);
       assert.equal(call.url,'https://openrouter.ai/api/v1/chat/completions');
     } else assert.equal(call.url,'https://generativelanguage.googleapis.com/v1beta/models/'+gemini+':generateContent');
+    if (provider==='gemini' && mode==='assessment') {
+      const schema=call.body.generationConfig.responseSchema;
+      assert.deepEqual(schema.required,['questions']);
+      assert.equal(schema.properties.questions.minItems,body.questions);
+      assert.equal(schema.properties.questions.maxItems,body.questions);
+      assert.deepEqual(schema.properties.questions.items.properties.answer.enum,['A','B','C','D']);
+    }
     if (status===200 && !mode.startsWith('probe-')) assert.deepEqual(result.data.draft,JSON.parse(raw));
   });
 }
