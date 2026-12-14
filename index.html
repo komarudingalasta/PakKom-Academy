@@ -174,7 +174,7 @@ async function runAI(request,accept,revision){
    const endpoint=location.hostname.endsWith('.vercel.app')?'/api/generate':'https://pakkom-academy-ai.vercel.app/api/generate';
    const response=await fetch(endpoint,{
      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-     body:JSON.stringify(payload),signal:AbortSignal.timeout(60000)
+     body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
@@ -184,7 +184,8 @@ async function runAI(request,accept,revision){
        500:'Terjadi gangguan server.',502:'Hasil AI tidak lengkap atau layanan terganggu.',
        503:'Layanan belum siap.',504:'Waktu tunggu AI terlampaui.'
      }[response.status]||'Layanan AI tidak tersedia.';
-     report(reason+' Coba lagi nanti atau pilih AI External. Draft tetap utuh.');
+     const stage=typeof problem?.stage==='string'&&/^[a-z-]{1,40}$/.test(problem.stage)?' · '+problem.stage:'';
+     report(reason+' (HTTP '+response.status+stage+') Coba lagi nanti atau pilih AI External. Draft tetap utuh.');
      return;
    }
    const {draft}=await response.json();
