@@ -177,7 +177,7 @@ async function runAI(request,accept,revision){
    const token=await auth.currentUser.getIdToken();
    const endpoint=location.hostname.endsWith('.vercel.app')?'/api/generate':'https://pakkom-academy-ai.vercel.app/api/generate';
    let lastStart=0, activeStage='';
-   async function part(data,label){
+   async function part(data,label,retry=0){
    const wait=Math.max(0,16000-(Date.now()-lastStart));
    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
    activeStage=label;report(label);lastStart=Date.now();
@@ -187,6 +187,11 @@ async function runAI(request,accept,revision){
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
+     if(response.status===429 && problem?.stage==='limit' && retry<1){
+       report(label+' Menunggu batas internal 20 detik…');
+       await new Promise(resolve=>setTimeout(resolve,20000));
+       return part(data,label,retry+1);
+     }
      const reason=typeof problem?.error==='string'&&problem.error.length<=180?problem.error:{
        400:'Periksa parameter kursus.',401:'Silakan masuk kembali.',403:'Diperlukan akses administrator.',
        404:'Endpoint AI tidak tersedia.',413:'Permintaan terlalu besar.',429:'Kuota atau batas permintaan tercapai.',
