@@ -18,7 +18,7 @@ async function smoke(browser, viewport, isMobile) {
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => d.accept());
   // Fulfil every request in process. Synthetic credentials must never reach a live service.
-  let failure = false, failStage = null, schemaOnce = false;
+  let failure = false, failStage = null, schemaOnce = false, limitOnce = false;
   await page.route('**/*', async route => {
     const req = route.request();
     if (req.url() === 'https://external.test/') {
@@ -39,6 +39,7 @@ async function smoke(browser, viewport, isMobile) {
     calls.push({ ...params, authorization: req.headers().authorization });
     if (failure || params.mode === failStage) return route.fulfill({ headers, status: 429, json: { error: 'Kuota habis' } });
     if (schemaOnce && params.mode === 'assessment') { schemaOnce=false; return route.fulfill({headers,status:502,json:{error:'Invalid schema',stage:'schema'}}); }
+    if (limitOnce && params.mode === 'assessment' && params.topic.startsWith('Posttest:')) { limitOnce=false; return route.fulfill({headers,status:429,json:{error:'Internal limit',stage:'limit'}}); }
     const draft = params.mode === 'assessment' ? {questions:course.pretest} : params.mode === 'module'
       ? { ...course.modules[0], title: params.topic.startsWith('Aritmetika — ') ? params.topic.split(' — ').at(-1) : 'Modul revisi' }
       : { ...course, title: 'Kursus ' + params.provider };
@@ -113,13 +114,14 @@ const loadCourses=async()=>{},status=()=>{};
     await dialog.getByPlaceholder('Topik kursus').fill('Aritmetika');
     await dialog.getByPlaceholder(/Jenjang/).fill('SMP');
     await dialog.getByRole('spinbutton').fill('2');
-    failStage=null; schemaOnce=true;
+    failStage=null; schemaOnce=true; limitOnce=true;
     await generate.click();
-    for(let i=0;i<6;i++){await page.clock.runFor(17000);await page.waitForTimeout(100);}
+    for(let i=0;i<9;i++){await page.clock.runFor(17000);await page.waitForTimeout(100);}
     assert.equal(await page.evaluate(()=>localStorage.getItem('pakkom-ai-modular-v1:synthetic-admin')),null);
     await title.waitFor();
     assert.equal(await title.inputValue(), 'Kursus ' + provider.toLowerCase());
-    assert.equal(calls.length, start + 7, 'Unexpected modular recovery request count');
+    assert.equal(calls.length, start + 8, 'Unexpected modular recovery request count');
+    assert.equal(calls[start+6].topic,calls[start+7].topic);
     assert.match(calls[start+5].instructions,/Pastikan jumlah soal tepat/);
     assert.equal(calls[start].provider, provider.toLowerCase());
     assert.equal(calls[start].modules, 2);
@@ -131,7 +133,7 @@ const loadCourses=async()=>{},status=()=>{};
     failure = true;
     await generate.click();
     await dialog.locator('p').filter({ hasText: /AI External/ }).last().waitFor();
-    assert.equal(calls.length, start + 8);
+    assert.equal(calls.length, start + 9);
     assert.deepEqual(await cachedDraft(), before);
     assert.equal(await title.inputValue(), 'Edit ' + provider);
     failure = false;
@@ -145,7 +147,7 @@ const loadCourses=async()=>{},status=()=>{};
     assert.deepEqual(await cachedDraft(), before);
     await button('Terapkan revisi modul').first().click();
     await dialog.locator('summary').filter({ hasText: 'Modul revisi' }).waitFor();
-    assert.equal(calls.length, start + 9);
+    assert.equal(calls.length, start + 10);
     assert.equal(calls.at(-1).mode, 'module');
     assert.equal(calls.at(-1).modules, 1);
     assert.equal(calls.at(-1).provider, provider.toLowerCase());
