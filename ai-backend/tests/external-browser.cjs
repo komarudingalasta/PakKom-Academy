@@ -39,7 +39,7 @@ async function smoke(browser, viewport, isMobile) {
     calls.push({ ...params, authorization: req.headers().authorization });
     if (failure) return route.fulfill({ headers, status: 429, json: { error: 'Kuota habis' } });
     const draft = params.mode === 'assessment' ? {questions:course.pretest} : params.mode === 'module'
-      ? { ...course.modules[0], title: 'Modul revisi' }
+      ? { ...course.modules[0], title: params.topic.startsWith('Aritmetika — ') ? params.topic.split(' — ').at(-1) : 'Modul revisi' }
       : { ...course, title: 'Kursus ' + params.provider };
     return route.fulfill({ headers, json: { draft } });
   });
