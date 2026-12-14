@@ -52,7 +52,7 @@ const letters=['A','B','C','D','E'],displayOptionText=(q,i)=>q.options[i],imageU
 const auth={currentUser:{uid:'synthetic-admin', getIdToken:async()=> 'synthetic-token'}},db={path:''};let n=0;window.writes=[];window.commits=0;window.failSave=true;
 const collection=(p,k)=>({path:p.path+'/'+k}),doc=(p,...parts)=>{const id=parts.length?parts.at(-1):'id'+(++n);return {id,path:p.path+'/'+(parts.length?parts.join('/'):id)}},writeBatch=()=>{const pending=[];return {set:(ref,data)=>pending.push({path:ref.path,data}),commit:async()=>{if(window.failSave)throw Error('offline');window.writes=pending;window.commits++}}};
 const loadCourses=async()=>{},status=()=>{};
-`+cut('function button(','async function ')+ '\n'+cut('function heading(','function ')+'\n'+cut('function paragraph(','function ')+'\n'+cut('function validateQuestion(','function visualFields(')+cut('function validateCourseBackup(','document.getElementById(\'aiCourse\').onclick')+'\nwindow.openAICourse=openAICourse;'});
+`+cut('function button(','async function ')+ '\n'+cut('function heading(','function ')+'\n'+cut('function paragraph(','function ')+'\n'+cut('function validateQuestion(','function visualFields(')+cut('function parseSketchnote(','function previewCourseLocal(')+cut('function validateCourseBackup(','document.getElementById(\'aiCourse\').onclick')+'\nwindow.openAICourse=openAICourse;'});
   const dialog = page.locator('dialog');
   const button = name => dialog.getByRole('button', { name, exact: true });
   const title = dialog.getByLabel('Judul kursus', { exact: true });
