@@ -172,9 +172,14 @@ async function runAI(request,accept,revision){
  try{
    const token=await auth.currentUser.getIdToken();
    const endpoint=location.hostname.endsWith('.vercel.app')?'/api/generate':'https://pakkom-academy-ai.vercel.app/api/generate';
+   let lastStart=0;
+   async function part(data,label){
+   const wait=Math.max(0,16000-(Date.now()-lastStart));
+   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+   report(label);lastStart=Date.now();
    const response=await fetch(endpoint,{
      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-     body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)
+     body:JSON.stringify({...payload,...data}),signal:AbortSignal.timeout(150000)
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
@@ -185,10 +190,22 @@ async function runAI(request,accept,revision){
        503:'Layanan belum siap.',504:'Waktu tunggu AI terlampaui.'
      }[response.status]||'Layanan AI tidak tersedia.';
      const stage=typeof problem?.stage==='string'&&/^[a-z-]{1,40}$/.test(problem.stage)?' · '+problem.stage:'';
-     report(reason+' (HTTP '+response.status+stage+') Coba lagi nanti atau pilih AI External. Draft tetap utuh.');
-     return;
+     throw Object.assign(new Error(reason+' (HTTP '+response.status+stage+')'),{safeAI:true});
    }
-   const {draft}=await response.json();
+   return (await response.json()).draft;
+   }
+   let draft;
+   if(request.mode==='course'){
+     const outline=await part({mode:'outline'},'1. Membuat kerangka kursus…');
+     if(!Array.isArray(outline?.modules)||outline.modules.length!==payload.modules)throw Error('outline');
+     const modules=[];
+     for(const [i,m] of outline.modules.entries()){
+       modules.push(await part({mode:'module',modules:1,topic:(payload.topic+' — '+m.title).slice(0,200)},'Membuat modul '+(i+1)+' dari '+payload.modules+'…'));
+     }
+     const pre=await part({mode:'assessment',modules:1,topic:('Pretest dasar: '+payload.topic).slice(0,200)},'Membuat pretest…');
+     const post=await part({mode:'assessment',modules:1,topic:('Posttest: '+payload.topic+' — '+outline.modules.map(m=>m.title).join(', ')).slice(0,200)},'Membuat posttest…');
+     draft={...outline,modules,pretest:pre.questions,posttest:post.questions};
+   }else draft=await part({},'Merevisi modul…');
    const complete=module=>module?.questions?.length===payload.questions;
    if(revision?!complete(draft):draft?.modules?.length!==payload.modules||!draft.modules.every(complete)||
       draft.pretest?.length!==payload.questions||draft.posttest?.length!==payload.questions)throw Error();
@@ -196,7 +213,7 @@ async function runAI(request,accept,revision){
    if(revision)revision.scrollIntoView({block:'nearest'});
    msg.textContent=message;
  }catch(error){
-   const reason=['TimeoutError','AbortError'].includes(error.name)?'Waktu tunggu AI terlampaui.':'Permintaan gagal atau hasil tidak valid.';
+   const reason=error.safeAI?error.message:['TimeoutError','AbortError'].includes(error.name)?'Waktu tunggu AI terlampaui.':'Permintaan gagal atau hasil tidak valid.';
    report(reason+' Coba lagi atau pilih AI External. Draft tetap utuh.');
  }finally{
    busy=generate.disabled=preview.readOnly=visual.inert=modes.inert=false;
