@@ -90,7 +90,7 @@ async function request(url, options, stage, limit) {
     const status = response.status;
     await response.body?.cancel();
     if (!attempt && [500,502,503].includes(status) && !response.headers.has('retry-after')) {
-      await delay(700,undefined,{signal:options.signal});
+      await delay(5000,undefined,{signal:options.signal});
       continue;
     }
     const messages = {
@@ -98,9 +98,10 @@ async function request(url, options, stage, limit) {
       401:'Kredensial layanan tidak valid.',
       403:'Akses model ditolak.',
       404:'Model tidak tersedia.',
-      429:'Kuota tercapai. Coba lagi nanti.'
+      429:'Batas penggunaan Gemini tercapai. Periksa kuota sebelum melanjutkan.',
+      503:'Gemini sementara tidak tersedia. Progres dapat dilanjutkan nanti.'
     };
-    throw new ApiError(status === 429 ? 429 : 502, messages[status] ||
+    throw new ApiError(status === 429 ? 429 : status === 503 ? 503 : 502, messages[status] ||
       'Layanan AI tidak tersedia. Coba lagi nanti.',stage,{upstreamStatus:status});
   }
 }
