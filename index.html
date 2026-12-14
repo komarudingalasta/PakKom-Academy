@@ -187,6 +187,11 @@ async function runAI(request,accept,revision){
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
+     if(response.status===503 && problem?.stage==='generation' && problem?.upstreamStatus===503 && retry<1){
+       report(label+' Gemini sedang sibuk. Menunggu 45 detik sebelum mencoba kembali…');
+       await new Promise(resolve=>setTimeout(resolve,45000));
+       return part(data,label,retry+1);
+     }
      if(response.status===429 && problem?.stage==='limit' && retry<1){
        report(label+' Menunggu batas internal 20 detik…');
        await new Promise(resolve=>setTimeout(resolve,20000));
