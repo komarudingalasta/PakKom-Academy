@@ -192,6 +192,11 @@ async function runAI(request,accept,revision){
        await new Promise(resolve=>setTimeout(resolve,20000));
        return part(data,label,retry+1);
      }
+     if(response.status===502 && problem?.stage==='schema' && data.mode==='assessment' && retry<1){
+       report(label+' Memperbaiki struktur evaluasi secara otomatis…');
+       await new Promise(resolve=>setTimeout(resolve,20000));
+       return part({...data,instructions:((data.instructions??payload.instructions??'')+'\nPastikan jumlah soal tepat, semua pilihan berbeda dan kunci berupa satu huruf A-D.').slice(0,1000)},label,retry+1);
+     }
      const reason=typeof problem?.error==='string'&&problem.error.length<=180?problem.error:{
        400:'Periksa parameter kursus.',401:'Silakan masuk kembali.',403:'Diperlukan akses administrator.',
        404:'Endpoint AI tidak tersedia.',413:'Permintaan terlalu besar.',429:'Kuota atau batas permintaan tercapai.',
