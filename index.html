@@ -155,6 +155,7 @@ function showProvider(btn){
  btn.hidden=provider==='external';
  btn.textContent='Regenerasi modul dengan '+providerLabel();
 }
+let modularCheckpoint=null;
 async function runAI(request,accept,revision){
  if(busy||provider==='external')return;
  busy=true;
@@ -196,20 +197,28 @@ async function runAI(request,accept,revision){
    }
    let draft;
    if(request.mode==='course'){
-     const outline=await part({mode:'outline'},'1. Membuat kerangka kursus…');
+     const signature=JSON.stringify(payload);
+     if(modularCheckpoint?.signature!==signature)modularCheckpoint={signature,modules:[]};
+     const checkpoint=modularCheckpoint;
+     const outline=checkpoint.outline??await part({mode:'outline'},'1. Membuat kerangka kursus…');
      if(!Array.isArray(outline?.modules)||outline.modules.length!==payload.modules)throw Error('outline');
-     const modules=[];
+     checkpoint.outline=outline;
+     const modules=checkpoint.modules;
      for(const [i,m] of outline.modules.entries()){
+       if(modules[i])continue;
        modules.push(await part({mode:'module',modules:1,topic:(payload.topic+' — '+m.title).slice(0,200)},'Membuat modul '+(i+1)+' dari '+payload.modules+'…'));
      }
-     const pre=await part({mode:'assessment',modules:1,topic:('Pretest dasar: '+payload.topic).slice(0,200)},'Membuat pretest…');
-     const post=await part({mode:'assessment',modules:1,topic:('Posttest: '+payload.topic+' — '+outline.modules.map(m=>m.title).join(', ')).slice(0,200)},'Membuat posttest…');
+     const pre=checkpoint.pre??await part({mode:'assessment',modules:1,topic:('Pretest dasar: '+payload.topic).slice(0,200)},'Membuat pretest…');
+     checkpoint.pre=pre;
+     const post=checkpoint.post??await part({mode:'assessment',modules:1,topic:('Posttest: '+payload.topic+' — '+outline.modules.map(m=>m.title).join(', ')).slice(0,200)},'Membuat posttest…');
+     checkpoint.post=post;
      draft={...outline,modules,pretest:pre.questions,posttest:post.questions};
    }else draft=await part({},'Merevisi modul…');
    const complete=module=>module?.questions?.length===payload.questions;
    if(revision?!complete(draft):draft?.modules?.length!==payload.modules||!draft.modules.every(complete)||
       draft.pretest?.length!==payload.questions||draft.posttest?.length!==payload.questions)throw Error();
    const message=accept(draft);
+   if(!revision)modularCheckpoint=null;
    if(revision)revision.scrollIntoView({block:'nearest'});
    msg.textContent=message;
  }catch(error){
