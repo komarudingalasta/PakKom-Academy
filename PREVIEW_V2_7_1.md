@@ -24,3 +24,12 @@ Pada 14 Desember 2026 administrator melaporkan seluruh tahap diagnostik Gemini 3
 ## Pemulihan
 
 Tahan merge sampai pengujian admin, pemeriksaan gratis, CI dan preview lulus. Periksa kembali variabel produksi sebelum rilis. Jika regresi kritis muncul setelah merge, lakukan rollback Vercel ke deployment produksi terakhir yang terverifikasi dan revert commit merge Jalur B melalui PR. Verifikasi Pages, impor External serta pemulihan draft. Baseline External saat integrasi adalah 82db06204912f381edd61607b6f093d752794709. Jangan mengubah data atau aturan Firebase saat rollback.
+
+
+## V2.7.2 release gate (2026-12-14)
+- Gemini only for automatic generation; AI External remains manual fallback. User reported successful complete course generation with Flash Lite.
+- Baseline main before release: `82db06204912f381edd61607b6f093d752794709`. Do not merge until release gates are satisfied.
+- Checkpoint `de86756`: all four CI workflows passed. `fd93131`: backend #162 passed; browser #35 pending at time of recording.
+- Verify real administrator draft save, full preview, YouTube playback and video preservation on regeneration. Synthetic tests are not a substitute.
+- Confirm production GEMINI_MODEL and GEMINI_FREE_MODEL_CONFIRMED match the tested free model before production deployment; do not enable billing. Keep Firebase rules unchanged.
+- Rollback: revert release merge on main and restore prior Vercel production deployment if necessary; do not delete course data.
