@@ -205,7 +205,7 @@ async function runAI(request,accept,revision){
    activeStage=label;report(label);lastStart=Date.now();
    const response=await fetch(endpoint,{
      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-     body:JSON.stringify({...payload,...data}),signal:AbortSignal.timeout(150000)
+     body:JSON.stringify({...payload,...data,instructions:data.instructions??[((data.mode??request.mode)==='module'?visualInstruction:''),request.instructions].filter(Boolean).join('\n').slice(0,600)}),signal:AbortSignal.timeout(150000)
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
@@ -219,10 +219,16 @@ async function runAI(request,accept,revision){
        await new Promise(resolve=>setTimeout(resolve,20000));
        return part(data,label,retry+1);
      }
+     if(response.status===502 && problem?.stage==='generated-json' && retry<1){
+       report(label+' Memperbaiki format JSON secara otomatis…');
+       await new Promise(resolve=>setTimeout(resolve,20000));
+       const mode=data.mode??request.mode;
+       return part({...data,instructions:[mode==='module'?visualInstruction:'','Keluarkan hanya JSON valid sesuai skema tahap ini, tanpa markdown.',request.instructions].filter(Boolean).join('\n').slice(0,600)},label,retry+1);
+     }
      if(response.status===502 && problem?.stage==='schema' && data.mode==='assessment' && retry<1){
        report(label+' Memperbaiki struktur evaluasi secara otomatis…');
        await new Promise(resolve=>setTimeout(resolve,20000));
-       return part({...data,instructions:((data.instructions??payload.instructions??'')+'\nPastikan jumlah soal tepat, semua pilihan berbeda dan kunci berupa satu huruf A-D.').slice(0,1000)},label,retry+1);
+       return part({...data,instructions:((data.instructions??request.instructions??'')+'\nPastikan jumlah soal tepat, semua pilihan berbeda dan kunci berupa satu huruf A-D.').slice(0,1000)},label,retry+1);
      }
      const reason=typeof problem?.error==='string'&&problem.error.length<=180?problem.error:{
        400:'Periksa parameter kursus.',401:'Silakan masuk kembali.',403:'Diperlukan akses administrator.',
