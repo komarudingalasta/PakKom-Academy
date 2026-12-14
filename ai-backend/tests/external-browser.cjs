@@ -200,6 +200,26 @@ const loadCourses=async()=>{},status=()=>{};
       assert.ok(w.data.questions.every(q => !('answer' in q)));
     }
   }
+  await open();
+  for(const checkbox of await dialog.getByRole('checkbox').all()) await checkbox.uncheck();
+  await dialog.getByPlaceholder('Tempel JSON hasil AI eksternal di sini').fill(fixture);
+  await button('Validasi & pratinjau').click();
+  const evaluationOnly=await cachedDraft();
+  assert.equal(evaluationOnly.modules.length,0);
+  assert.deepEqual(evaluationOnly.assessments.map(a=>a.id),['pre','post']);
+  await button('Gemini · Otomatis').click();
+  await dialog.getByPlaceholder('Topik kursus').fill('Evaluasi dasar');
+  await dialog.getByRole('spinbutton').fill('2');
+  const startEvaluation=calls.length;
+  await button('Generate dengan Gemini').click();
+  for(let i=0;i<5;i++){await page.clock.runFor(17000);await page.waitForTimeout(100);}
+  assert.deepEqual(calls.slice(startEvaluation).map(c=>c.mode),['outline','assessment','assessment']);
+  assert.equal((await cachedDraft()).modules.length,0);
+  await button('Simpan draft').click();
+  await dialog.waitFor({state:'detached'});
+  const evaluationWrites=await page.evaluate(()=>window.writes);
+  assert.equal(evaluationWrites.filter(w=>w.path.includes('/modules/')).length,0);
+  assert.equal(evaluationWrites.filter(w=>w.path.includes('/assessments/')).length,2);
   assert.deepEqual(errors, []);
   console.log('Chromium Studio passed', viewport, '(isolated UI, mocked providers and Firebase)');
   await page.close();
