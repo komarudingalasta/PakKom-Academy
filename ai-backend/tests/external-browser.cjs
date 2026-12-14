@@ -209,6 +209,7 @@ const loadCourses=async()=>{},status=()=>{};
   assert.deepEqual(evaluationOnly.assessments.map(a=>a.id),['pre','post']);
   await button('Gemini · Otomatis').click();
   await dialog.getByPlaceholder('Topik kursus').fill('Evaluasi dasar');
+  await dialog.getByPlaceholder(/Jenjang/).fill('SMP');
   await dialog.getByRole('spinbutton').fill('2');
   const startEvaluation=calls.length;
   await button('Generate dengan Gemini').click();
