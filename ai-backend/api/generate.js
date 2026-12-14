@@ -198,7 +198,21 @@ async function generate(params,signal) {
   if (mode==='assessment' && Array.isArray(draft?.questions)) {
     for (const q of draft.questions) if(q && typeof q.answer==='string') q.answer=q.answer.trim().toUpperCase();
   }
-  if (!validDraft(draft,params)) throw new ApiError(502,'Struktur atau evaluasi AI tidak lengkap.', 'schema');
+  if (!validDraft(draft,params)) {
+    if(mode==='assessment'){
+      const rows=draft?.questions;
+      let reason='Format array questions tidak valid.';
+      if(Array.isArray(rows)){
+        if(rows.length!==params.questions) reason='Jumlah soal '+rows.length+'; diperlukan '+params.questions+'.';
+        else {
+          const bad=rows.findIndex(q=>!validDraft({questions:[q]},{mode:'assessment',questions:1,modules:1}));
+          if(bad>=0)reason='Soal '+(bad+1)+' memiliki teks, pilihan atau kunci tidak valid.';
+        }
+      }
+      throw new ApiError(502,reason,'schema');
+    }
+    throw new ApiError(502,'Struktur atau evaluasi AI tidak lengkap.', 'schema');
+  }
   return {draft};
 }
 
