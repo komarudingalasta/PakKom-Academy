@@ -38,12 +38,13 @@ async function smoke(browser, viewport, isMobile) {
     const params = req.postDataJSON();
     calls.push({ ...params, authorization: req.headers().authorization });
     if (failure) return route.fulfill({ headers, status: 429, json: { error: 'Kuota habis' } });
-    const draft = params.mode === 'module'
+    const draft = params.mode === 'assessment' ? {questions:course.pretest} : params.mode === 'module'
       ? { ...course.modules[0], title: 'Modul revisi' }
       : { ...course, title: 'Kursus ' + params.provider };
     return route.fulfill({ headers, json: { draft } });
   });
   await page.goto('https://external.test/');
+  await page.clock.install();
   await page.addScriptTag({content:`
 const letters=['A','B','C','D','E'],displayOptionText=(q,i)=>q.options[i],imageURL=()=>'',cleanSVG=()=>'',safeURL=()=>true,youtubeID=()=>true;
 const auth={currentUser:{uid:'synthetic-admin', getIdToken:async()=> 'synthetic-token'}},db={path:''};let n=0;window.writes=[];window.commits=0;window.failSave=true;
@@ -98,9 +99,10 @@ const loadCourses=async()=>{},status=()=>{};
     const generate = button('Generate dengan ' + provider);
     const start = calls.length;
     await generate.evaluate(el => { el.click(); el.click(); });
+    for(let i=0;i<5;i++){await page.clock.runFor(17000);await page.waitForTimeout(100);}
     await title.waitFor();
     assert.equal(await title.inputValue(), 'Kursus ' + provider.toLowerCase());
-    assert.equal(calls.length, start + 1, 'Duplicate click sent two requests');
+    assert.equal(calls.length, start + 5, 'Unexpected modular request count');
     assert.equal(calls[start].provider, provider.toLowerCase());
     assert.equal(calls[start].modules, 2);
     assert.equal(calls[start].questions, 4);
@@ -111,7 +113,7 @@ const loadCourses=async()=>{},status=()=>{};
     failure = true;
     await generate.click();
     await dialog.locator('p').filter({ hasText: /AI External/ }).last().waitFor();
-    assert.equal(calls.length, start + 2);
+    assert.equal(calls.length, start + 6);
     assert.deepEqual(await cachedDraft(), before);
     assert.equal(await title.inputValue(), 'Edit ' + provider);
     failure = false;
@@ -125,7 +127,7 @@ const loadCourses=async()=>{},status=()=>{};
     assert.deepEqual(await cachedDraft(), before);
     await button('Terapkan revisi modul').first().click();
     await dialog.locator('summary').filter({ hasText: 'Modul revisi' }).waitFor();
-    assert.equal(calls.length, start + 3);
+    assert.equal(calls.length, start + 7);
     assert.equal(calls.at(-1).mode, 'module');
     assert.equal(calls.at(-1).modules, 1);
     assert.equal(calls.at(-1).provider, provider.toLowerCase());
