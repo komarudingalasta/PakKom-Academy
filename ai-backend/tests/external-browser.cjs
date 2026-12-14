@@ -67,6 +67,7 @@ const loadCourses=async()=>{},status=()=>{};
     await checkLayout();
   };
   await open();
+  assert.equal(await button('OpenRouter · Gratis').count(), 0);
   await dialog.getByPlaceholder('Tempel JSON hasil AI eksternal di sini').fill(fixture);
   await button('Validasi & pratinjau').click();
   await title.fill('External browser test');
@@ -88,7 +89,7 @@ const loadCourses=async()=>{},status=()=>{};
   assert.equal(result.writes.filter(w => w.path.includes('/assessments/')).length, 4);
   assert.equal(calls.length, 0, 'External must not depend on an API');
 
-  for (const [provider, mode] of [['Gemini', 'Gemini · Otomatis'], ['OpenRouter', 'OpenRouter · Gratis']]) {
+  for (const [provider, mode] of [['Gemini', 'Gemini · Otomatis']]) {
     await open();
     await button(mode).click();
     await dialog.getByPlaceholder('Topik kursus').fill('Aritmetika');
