@@ -121,3 +121,13 @@ test('invalid inputs never call generation',async t=>{
   for(const override of [{level:''},{questions:9},{modules:7},{provider:'other'},{mode:'other'}])
     assert.equal((await run({...body,...override})).status,400);
 });
+
+for(const style of ['MIXED','SKETCH','COMIC']) test('native visual module '+style,async t=>{
+ const visual={title:'Visual',...(style!=='COMIC'?{cards:[{type:'concept',title:'Konsep',text:'Contoh'}]}:{}),...(style!=='SKETCH'?{panels:[{character:'teacher',expression:'happy',scene:'classroom',dialogue:'Halo'},{character:'studentA',expression:'curious',scene:'study',dialogue:'Mengapa?'}]}:{})};
+ const result=await setup(t,{draft:{...mod,material:visual}})({...body,mode:'module',modules:1,instructions:'PAKKOM_'+style+'_V1'});
+ assert.equal(result.status,200);
+ const config=result.calls[0].body.generationConfig;
+ assert.equal(config.responseSchema.properties.material.type,'OBJECT');
+ assert.equal(config.maxOutputTokens,8192);
+ assert.equal(result.data.draft.material,'PAKKOM_'+style+'_V1\n'+JSON.stringify(visual));
+});
