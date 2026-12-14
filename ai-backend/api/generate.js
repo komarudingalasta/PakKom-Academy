@@ -58,8 +58,8 @@ function parameters(body) {
   const {mode='course',provider='gemini',topic,level,questions=4,modules,instructions=''} = body || {};
   const probe = ['probe-model','probe-text','probe-json'].includes(mode);
   if (!['gemini','openrouter'].includes(provider) || (!probe && (
-    !['course','module'].includes(mode) || !text(topic,200) || !text(level,80) ||
-    !Number.isInteger(modules) || (mode === 'module' ? modules !== 1 : modules < 2 || modules > 6) ||
+    !['course','module','outline','assessment'].includes(mode) || !text(topic,200) || !text(level,80) ||
+    !Number.isInteger(modules) || (['module','assessment'].includes(mode) ? modules !== 1 : modules < 2 || modules > 6) ||
     !Number.isInteger(questions) || questions < 4 || questions > 8 ||
     typeof instructions !== 'string' || instructions.length > 600
   ))) throw new ApiError(400,'Periksa topik, jenjang, jumlah modul dan soal.', 'input');
@@ -122,6 +122,8 @@ async function checkModel(open, {model,headers}, deadline) {
 function promptFor({mode,topic,level,questions,modules,instructions}) {
   if (mode === 'probe-text') return 'Reply with OK only.';
   if (mode === 'probe-json') return 'Return only JSON {"ok":true}.';
+  if (mode === 'outline') return 'JSON Indonesia: {"title":"","description":"","objectives":[""],"modules":[{"title":""}]}. Tepat '+modules+' judul modul berbeda. Tanpa data pribadi. '+JSON.stringify({topic,level,instructions});
+  if (mode === 'assessment') return 'JSON Indonesia {"questions":[{"text":"","options":["","","",""],"answer":"A"}]}. Tepat '+questions+' soal unik, empat pilihan berbeda tanpa label, jawaban A-D. Tanpa data pribadi. '+JSON.stringify({topic,level,instructions});
   const shape = mode === 'module' ? 'Hanya satu objek modul.' :
     'Objek kursus dengan title, description, objectives (array teks), pretest dan posttest (array soal), modules (tepat '+modules+' objek modul).';
   return [
@@ -140,6 +142,8 @@ function validDraft(draft,{mode,questions,modules}) {
       new Set(q.options.map(s=>s.trim().toLowerCase())).size===4 && ['A','B','C','D'].includes(q.answer));
   const mod = m => text(m?.title,180) && text(m.material,30000) && text(m.workbook,5000) &&
     /https|tautan|link/i.test(m.workbook) && valid(m.questions);
+  if (mode === 'assessment') return valid(draft?.questions);
+  if (mode === 'outline') return text(draft?.title,200) && text(draft.description,5000) && strings(draft.objectives,2000) && Array.isArray(draft.modules) && draft.modules.length===modules && draft.modules.every(m=>text(m?.title,180));
   if (mode === 'module') return mod(draft);
   return text(draft?.title,200) && text(draft.description,5000) && strings(draft.objectives,2000) &&
     Array.isArray(draft.modules) && draft.modules.length === modules &&
@@ -157,7 +161,7 @@ async function generate(params,signal) {
   if (mode === 'probe-model') return success;
   const prompt = promptFor(params);
   const json = mode !== 'probe-text';
-  const budget = mode.startsWith('probe-') ? 1024 : mode === 'module' ? 4096 : 16384;
+  const budget = mode.startsWith('probe-') ? 1024 : mode === 'outline' ? 2048 : ['module','assessment'].includes(mode) ? 4096 : 16384;
   const payload = open ? {
     model, messages:[{role:'user',content:prompt}], max_tokens:budget,
     ...(json && {response_format:{type:'json_object'}})
