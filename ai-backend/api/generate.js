@@ -76,10 +76,10 @@ function settings(provider) {
   }
   // Model metadata does not disclose billing. Only enable a verified free-tier
   // project and invalidate the operator confirmation whenever the model changes.
-  const model = env.GEMINI_MODEL;
-  if (!env.GEMINI_API_KEY || !/^gemini-\d+(?:\.\d+)*-flash(?:-lite)?(?:-\d{3})?$/.test(model) ||
-      model !== env.GEMINI_FREE_MODEL_CONFIRMED)
-    throw new ApiError(503,'Model dan kuota gratis Gemini belum dikonfirmasi.', 'config');
+  const model = env.GEMINI_MODEL?.trim();
+  if (!env.GEMINI_API_KEY?.trim()) throw new ApiError(503,'GEMINI_API_KEY belum tersedia.', 'config');
+  if (!/^gemini-\d+(?:\.\d+)*-flash(?:-lite)?(?:-\d{3})?$/.test(model)) throw new ApiError(503,'Format GEMINI_MODEL tidak valid.', 'config');
+  if (model !== env.GEMINI_FREE_MODEL_CONFIRMED?.trim()) throw new ApiError(503,'GEMINI_MODEL dan GEMINI_FREE_MODEL_CONFIRMED harus identik.', 'config');
   return {model, headers:{'x-goog-api-key':env.GEMINI_API_KEY}};
 }
 
