@@ -327,7 +327,19 @@ $('homeTab').onclick=()=>setStudentTab('home');$('catalogTab').onclick=()=>setSt
 let moduleCourse=null,materialRef=null,materialParent=null,materialKind='module',learnCourse=null,lessonRows=[],doneLessons=new Set(),learningSession=0;
 const sorted=q=>q.docs.sort((a,b)=>a.data().order-b.data().order||a.id.localeCompare(b.id));
 function heading(text){const h=document.createElement('h3');h.textContent=text;return h;}
-function paragraph(text){const p=document.createElement('p');p.textContent=text;return p;}
+function appendMathText(host,value){
+ const input=String(value??'');
+ const pattern=/([A-Za-z0-9π)])\^(\{[-+]?\d+\}|[-+]?\d+)(?![\d.])/g;
+ let last=0;
+ for(const match of input.matchAll(pattern)){
+  host.append(document.createTextNode(input.slice(last,match.index)+match[1]));
+  const sup=document.createElement('sup');sup.textContent=match[2].replace(/[{}]/g,'');host.append(sup);
+  last=match.index+match[0].length;
+ }
+ host.append(document.createTextNode(input.slice(last)));
+ return host;
+}
+function paragraph(text){const p=document.createElement('p');return appendMathText(p,text);}
 function safeURL(value){try{const u=new URL(value);return u.protocol==='https:'?u:null;}catch{return null;}}
 function youtubeID(value){const u=safeURL(value);if(!u)return '';let id='';if(u.hostname==='youtu.be')id=u.pathname.slice(1);else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=u.searchParams.get('v')||u.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1]||'';return /^[\w-]{11}$/.test(id)?id:'';}
 function editMaterial(parent,kind,d=null,copy=false){materialParent=parent;materialKind=kind;materialRef=copy?null:d?.ref||null;const v=d?.data()||{};$('materialHeading').textContent=kind==='module'?'Modul':'Materi';$('mt').value=(v.title||'')+(copy?' (Salinan)':'');$('mo').value=v.order||1;$('ms').value=copy?'draft':v.state||'draft';$('lessonFields').hidden=kind==='module';$('moduleCoverLabel').hidden=kind!=='module';$('moduleCover').value=v.cover||'';$('materialMinutes').value=v.minutes||0;$('lt').value=v.type||'text';$('lb').value=v.body||'';$('lu').value=v.url||'';updateMaterialFields();$('materialDialog').showModal();}
