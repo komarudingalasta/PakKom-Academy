@@ -326,15 +326,26 @@ $('homeTab').onclick=()=>setStudentTab('home');$('catalogTab').onclick=()=>setSt
 
 let moduleCourse=null,materialRef=null,materialParent=null,materialKind='module',learnCourse=null,lessonRows=[],doneLessons=new Set(),learningSession=0;
 const sorted=q=>q.docs.sort((a,b)=>a.data().order-b.data().order||a.id.localeCompare(b.id));
-function heading(text){const h=document.createElement('h3');h.textContent=text;return h;}
+function heading(text){const h=document.createElement('h3');return appendMathText(h,text);}
 function appendMathText(host,value){
  const input=String(value??'');
- const pattern=/([A-Za-z0-9π)])\^(\{[-+]?\d+\}|[-+]?\d+)(?![\d.])/g;
+ // Explicit math notation only; preserve dates, URLs and ordinary prose.
+ const pattern=/https?:\/\/[^\s]+|([A-Za-z0-9π)])\^(\{[-+]?\d+\}|[-+]?\d+)(?![\d.])|\\frac\{([-+]?\d+)\}\{([-+]?\d+)\}|\\sqrt\{([^{}\n]{1,80})\}|sqrt\(([^()\n]{1,80})\)|\\(pi|times|div|pm|leq|geq|neq)\b/g;
+ const symbols={pi:'π',times:'×',div:'÷',pm:'±',leq:'≤',geq:'≥',neq:'≠'};
  let last=0;
- for(const match of input.matchAll(pattern)){
-  host.append(document.createTextNode(input.slice(last,match.index)+match[1]));
-  const sup=document.createElement('sup');sup.textContent=match[2].replace(/[{}]/g,'');host.append(sup);
-  last=match.index+match[0].length;
+ for(const m of input.matchAll(pattern)){
+  host.append(document.createTextNode(input.slice(last,m.index)));
+  if(m[1]){
+   host.append(document.createTextNode(m[1]));
+   const sup=document.createElement('sup');sup.textContent=m[2].replace(/[{}]/g,'');host.append(sup);
+  }else if(m[3]){
+   const f=document.createElement('span'),n=document.createElement('span'),d=document.createElement('span');
+   f.style.cssText='display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.2;margin:0 .15em';
+   n.style.cssText='border-bottom:1px solid currentColor;padding:0 .18em';n.textContent=m[3];d.textContent=m[4];f.append(n,d);host.append(f);
+  }else if(m[5]||m[6]){
+   const root=document.createElement('span'),rad=document.createElement('span');root.style.whiteSpace='nowrap';rad.style.borderTop='1px solid currentColor';root.append(document.createTextNode('√'),rad);appendMathText(rad,m[5]||m[6]);host.append(root);
+  }else host.append(document.createTextNode(symbols[m[7]]||m[0]));
+  last=m.index+m[0].length;
  }
  host.append(document.createTextNode(input.slice(last)));
  return host;
@@ -468,7 +479,7 @@ function previewAssessmentLocal(title,rows){
  function draw(){body.replaceChildren();if(index===questions.length){const score=answers.filter((a,i)=>a===questions[i].answer).length;body.append(heading('Hasil simulasi'),paragraph(score+' / '+questions.length+' benar · '+Math.round(score/questions.length*100)+'%'));questions.forEach((q,i)=>body.append(paragraph('Soal '+(i+1)+': jawaban '+(answers[i]||'–')+' · kunci '+q.answer)));body.append(button('Ulangi simulasi',()=>{answers.length=0;index=0;draw();}));return;}
  const q=questions[index];body.append(paragraph('Soal '+(index+1)+' dari '+questions.length),paragraph(q.text));renderVisual(body,q.imageUrl,q.imageSvg);
  const group='preview-'+Math.random().toString(36).slice(2);
- q.options.forEach((o,i)=>{const label=document.createElement('label'),radio=document.createElement('input');radio.type='radio';radio.name=group;radio.value=letters[i];radio.checked=answers[index]===letters[i];radio.onchange=()=>{answers[index]=radio.value;};label.style.cssText='display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;margin:8px 0';radio.style.cssText='width:20px;height:20px;flex:0 0 20px;margin:3px 0';const content=document.createElement('div');content.style.flex='1';content.append(document.createTextNode(letters[i]+'. '+o));renderVisual(content,q.optionImages[i],q.optionSvgs[i]);label.append(radio,content);body.append(label);});
+ q.options.forEach((o,i)=>{const label=document.createElement('label'),radio=document.createElement('input');radio.type='radio';radio.name=group;radio.value=letters[i];radio.checked=answers[index]===letters[i];radio.onchange=()=>{answers[index]=radio.value;};label.style.cssText='display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;margin:8px 0';radio.style.cssText='width:20px;height:20px;flex:0 0 20px;margin:3px 0';const content=document.createElement('div');content.style.flex='1';appendMathText(content,letters[i]+'. '+o);renderVisual(content,q.optionImages[i],q.optionSvgs[i]);label.append(radio,content);body.append(label);});
  if(index>0)body.append(button('Sebelumnya',()=>{index--;draw();}));body.append(button(index===questions.length-1?'Lihat hasil':'Selanjutnya',()=>{if(!answers[index]){alert('Pilih jawaban dahulu');return;}index++;draw();}));
  }
  dlg.append(heading('Pratinjau siswa · '+title),paragraph('Simulasi lokal — nilai dan progres tidak disimpan.'),body,button('Kembali mengedit',()=>dlg.close()));dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);draw();dlg.showModal();
