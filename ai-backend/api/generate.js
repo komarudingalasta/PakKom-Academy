@@ -209,7 +209,15 @@ async function generate(params,signal) {
   if (mode==='assessment' && Array.isArray(draft?.questions)) {
     for (const q of draft.questions) if(q && typeof q.answer==='string') q.answer=q.answer.trim().toUpperCase();
   }
-  if(structured?.style && draft?.material && typeof draft.material==='object') draft.material='PAKKOM_'+structured.style+'_V1\n'+JSON.stringify(draft.material);
+  if(structured?.style){
+    const v=draft?.material;
+    const cards=v?.cards, panels=v?.panels;
+    const validCards=Array.isArray(cards)&&cards.length>=1&&cards.length<=12&&cards.every(c=>['concept','formula','example','tip','summary','process','comparison'].includes(c?.type)&&text(c.title,180)&&text(c.text,5000));
+    const validPanels=Array.isArray(panels)&&panels.length>=2&&panels.length<=8&&panels.every(p=>['teacher','studentA','studentB'].includes(p?.character)&&['happy','curious','thinking'].includes(p.expression)&&['classroom','outdoor','study'].includes(p.scene)&&text(p.dialogue,5000));
+    if(!text(v?.title,180)||(structured.style!=='COMIC'&&!validCards)||(structured.style!=='SKETCH'&&!validPanels))
+      throw new ApiError(502,'Struktur materi visual tidak lengkap atau tidak valid.', 'visual-schema');
+    draft.material='PAKKOM_'+structured.style+'_V1\n'+JSON.stringify(v);
+  }
   if (!validDraft(draft,params)) {
     if(mode==='assessment'){
       const rows=draft?.questions;
