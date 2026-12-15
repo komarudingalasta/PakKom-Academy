@@ -170,7 +170,7 @@ async function generate(params,signal) {
   const metadata = !open || mode === 'probe-model' ? await checkModel(open,config,signal) : null;
   if (mode === 'probe-model') return success;
   const structured=!open&&mode==='module'?structuredModule(params):null;
-  const prompt = promptFor(params)+(structured?.style?'\nPENTING: material harus berupa objek JSON sesuai responseSchema, bukan string JSON, tanpa prefix PAKKOM. Isi kartu dan panel secara lengkap.':'');
+  const prompt = promptFor(params)+(structured?.style?'\nPENTING: material harus berupa objek JSON sesuai responseSchema, bukan string JSON, tanpa prefix PAKKOM. Untuk sketchnote, gunakan 5–8 kartu bermakna: konsep inti, penjelasan, contoh bertahap, kesalahan umum, dan rangkuman. Pilih jenis kartu sesuai materi. Untuk komik, gunakan 4–6 panel dengan alur masalah, penjelasan, contoh dan kesimpulan. Gunakan notasi matematika Unicode jika sesuai, tanpa mengubah makna rumus.':'');
   const json = mode !== 'probe-text';
   const budget = mode.startsWith('probe-') ? 1024 : mode === 'outline' ? 2048 : mode === 'module' ? 8192 : mode === 'assessment' ? 4096 : 16384;
   const payload = open ? {
