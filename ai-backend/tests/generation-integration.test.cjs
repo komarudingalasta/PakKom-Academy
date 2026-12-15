@@ -131,3 +131,16 @@ for(const style of ['MIXED','SKETCH','COMIC']) test('native visual module '+styl
  assert.equal(config.maxOutputTokens,8192);
  assert.equal(result.data.draft.material,'PAKKOM_'+style+'_V1\n'+JSON.stringify(visual));
 });
+
+for(const [style,material] of [
+ ['SKETCH',{title:'Visual',cards:[]}],
+ ['SKETCH',{title:'Visual',cards:[{type:'unknown',title:'Konsep',text:'Isi'}]}],
+ ['SKETCH',{title:'Visual',cards:[{type:'concept',title:'Konsep',text:' '}]}],
+ ['COMIC',{title:'Visual',panels:[{character:'teacher',expression:'happy',scene:'classroom',dialogue:'Halo'}]}],
+ ['MIXED',{title:'Visual',cards:[{type:'concept',title:'Konsep',text:'Isi'}]}],
+ ['SKETCH','plain text']
+]) test('reject malformed visual '+style+' '+JSON.stringify(material),async t=>{
+ const result=await setup(t,{draft:{...mod,material}})({...body,mode:'module',modules:1,instructions:'PAKKOM_'+style+'_V1'});
+ assert.equal(result.status,502);
+ assert.equal(result.data.stage,'visual-schema');
+});
