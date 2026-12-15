@@ -151,6 +151,15 @@ function validDraft(draft,{mode,questions,modules}) {
     draft.modules.every(mod) && valid(draft.pretest) && valid(draft.posttest);
 }
 
+function structuredModule(params){
+ const style=['MIXED','SKETCH','COMIC'].find(x=>params.instructions.includes('PAKKOM_'+x+'_V1'));
+ const str={type:'STRING'}, obj=properties=>({type:'OBJECT',properties,required:Object.keys(properties)}), arr=(items,minItems,maxItems)=>({type:'ARRAY',items,minItems,maxItems}), en=values=>({type:'STRING',enum:values});
+ const cards=arr(obj({type:en(['concept','formula','example','tip','summary','process','comparison']),title:str,text:str}),1,12);
+ const panels=arr(obj({character:en(['teacher','studentA','studentB']),expression:en(['happy','curious','thinking']),scene:en(['classroom','outdoor','study']),dialogue:str}),2,8);
+ const visual=obj({title:str,...(style!=='COMIC'?{cards}:{}),...(style!=='SKETCH'?{panels}:{})});
+ const question=obj({text:str,options:arr(str,4,4),answer:en(['A','B','C','D'])});
+ return {style,schema:obj({title:str,material:style?visual:str,workbook:str,questions:arr(question,params.questions,params.questions)})};
+}
 async function generate(params,signal) {
   const {provider,mode} = params;
   const open = provider === 'openrouter';
@@ -160,9 +169,10 @@ async function generate(params,signal) {
   // The free router is fixed. Its full public catalogue is only needed for diagnostics.
   const metadata = !open || mode === 'probe-model' ? await checkModel(open,config,signal) : null;
   if (mode === 'probe-model') return success;
-  const prompt = promptFor(params);
+  const structured=!open&&mode==='module'?structuredModule(params):null;
+  const prompt = promptFor(params)+(structured?.style?'\nPENTING: material harus berupa objek JSON sesuai responseSchema, bukan string JSON, tanpa prefix PAKKOM. Isi kartu dan panel secara lengkap.':'');
   const json = mode !== 'probe-text';
-  const budget = mode.startsWith('probe-') ? 1024 : mode === 'outline' ? 2048 : ['module','assessment'].includes(mode) ? 4096 : 16384;
+  const budget = mode.startsWith('probe-') ? 1024 : mode === 'outline' ? 2048 : mode === 'module' ? 8192 : mode === 'assessment' ? 4096 : 16384;
   const payload = open ? {
     model, messages:[{role:'user',content:prompt}], max_tokens:budget,
     ...(json && {response_format:{type:'json_object'}})
@@ -171,6 +181,7 @@ async function generate(params,signal) {
     generationConfig:{
       maxOutputTokens:Math.min(budget,metadata.outputTokenLimit || budget),
       ...(json && {responseMimeType:'application/json'}),
+      ...(structured && {responseSchema:structured.schema}),
       ...(mode==='assessment' && {responseSchema:{type:'OBJECT',required:['questions'],properties:{questions:{type:'ARRAY',minItems:params.questions,maxItems:params.questions,items:{type:'OBJECT',required:['text','options','answer'],properties:{text:{type:'STRING'},options:{type:'ARRAY',minItems:4,maxItems:4,items:{type:'STRING'}},answer:{type:'STRING',enum:['A','B','C','D']}}}}}}})
     }
   };
@@ -198,6 +209,7 @@ async function generate(params,signal) {
   if (mode==='assessment' && Array.isArray(draft?.questions)) {
     for (const q of draft.questions) if(q && typeof q.answer==='string') q.answer=q.answer.trim().toUpperCase();
   }
+  if(structured?.style && draft?.material && typeof draft.material==='object') draft.material='PAKKOM_'+structured.style+'_V1\n'+JSON.stringify(draft.material);
   if (!validDraft(draft,params)) {
     if(mode==='assessment'){
       const rows=draft?.questions;
