@@ -195,17 +195,18 @@ async function runAI(request,accept,revision){
    msg.scrollIntoView({block:'nearest'});
  };
  const visualInstruction=selectedComponents().material?visualMaterialInstruction(materialStyle.value):'';const payload={...request,instructions:[visualInstruction,request.instructions].filter(Boolean).join('\n').slice(0,600),provider,level:level.value.trim()||'Umum',questions:Number(questionCount.value)};
+ let activeStage='Autentikasi admin';
  try{
    const token=await auth.currentUser.getIdToken();
    const endpoint=location.hostname.endsWith('.vercel.app')?'/api/generate':'https://pakkom-academy-ai.vercel.app/api/generate';
-   let lastStart=0, activeStage='';
+   let lastStart=0;
    async function part(data,label,retry=0){
    const wait=Math.max(0,16000-(Date.now()-lastStart));
    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
    activeStage=label;report(label);lastStart=Date.now();
    const response=await fetch(endpoint,{
      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-     body:JSON.stringify({...payload,...data,instructions:data.instructions??[((data.mode??request.mode)==='module'?visualInstruction:''),request.instructions].filter(Boolean).join('\n').slice(0,600)}),signal:AbortSignal.timeout(150000)
+     body:JSON.stringify({...payload,...data,instructions:data.instructions??[((data.mode??request.mode)==='module'?visualInstruction:''),request.instructions].filter(Boolean).join('\n').slice(0,600)}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(150000):undefined
    });
    if(!response.ok){
      const problem=await response.json().catch(()=>null);
@@ -228,7 +229,7 @@ async function runAI(request,accept,revision){
      if(response.status===502 && problem?.stage==='schema' && data.mode==='assessment' && retry<1){
        report(label+' Memperbaiki struktur evaluasi secara otomatis…');
        await new Promise(resolve=>setTimeout(resolve,20000));
-       return part({...data,instructions:((data.instructions??request.instructions??'')+'\nPastikan jumlah soal tepat, semua pilihan berbeda dan kunci berupa satu huruf A-D.').slice(0,1000)},label,retry+1);
+       return part({...data,instructions:((data.instructions??request.instructions??'')+'\nPastikan jumlah soal tepat, semua pilihan berbeda dan kunci berupa satu huruf A-D.').slice(0,600)},label,retry+1);
      }
      const reason=typeof problem?.error==='string'&&problem.error.length<=180?problem.error:{
        400:'Periksa parameter kursus.',401:'Silakan masuk kembali.',403:'Diperlukan akses administrator.',
@@ -266,12 +267,12 @@ async function runAI(request,accept,revision){
    const complete=module=>module?.questions?.length===payload.questions;
    if(revision?!complete(draft):draft?.modules?.length!==payload.modules||(selectedComponents().moduleTest&&!draft.modules.every(complete))||
       draft.pretest?.length!==payload.questions||draft.posttest?.length!==payload.questions)throw Error();
-   if(revision)checkVisualMaterial(draft.material,materialStyle.value);else if(selectedComponents().material)for(const m of draft.modules)checkVisualMaterial(m.material,materialStyle.value);const message=accept(draft);
+   if(revision)checkVisualMaterial(draft.material,materialStyle.value);else if(selectedComponents().material)for(const m of draft.modules)checkVisualMaterial(m.material,materialStyle.value);activeStage='Validasi dan pratinjau draft';const message=accept(draft);
    if(!revision){modularCheckpoint=null;persistModular();}
    if(revision)revision.scrollIntoView({block:'nearest'});
    msg.textContent=message;
  }catch(error){
-   const reason=error.safeAI||error.message==='Format visual AI belum valid. Periksa atau ulangi generasi.'?error.message:['TimeoutError','AbortError'].includes(error.name)?'Waktu tunggu AI terlampaui.':'Permintaan gagal atau hasil tidak valid.';
+   const reason=error.safeAI||error.message==='Format visual AI belum valid. Periksa atau ulangi generasi.'?error.message:['TimeoutError','AbortError'].includes(error.name)?'Waktu tunggu AI terlampaui.':activeStage+' — '+(error instanceof TypeError?'Koneksi atau kompatibilitas browser gagal (TypeError).':error instanceof SyntaxError?'Respons server bukan JSON valid.':'Validasi lokal gagal ('+(error.name||'Error')+').');
    report(reason+' Coba lagi atau pilih AI External. Draft tetap utuh.');
  }finally{
    busy=generate.disabled=preview.readOnly=visual.inert=modes.inert=false;
