@@ -45,6 +45,16 @@ jobs:
               for(const id of ['homeTab','catalogTab','learningTab','profileTab'])assert.equal(await page.locator('#'+id).count(),1);
               assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'student horizontal overflow at '+width);
               console.log('PASS static admin/student shell at width '+width);
+              await page.evaluate(()=>{
+                const d=document.getElementById('moduleDialog');
+                d.classList.add('workspace');
+                d.showModal();
+              });
+              const bounds=await page.locator('#moduleDialog').boundingBox();
+              assert.ok(Math.abs(bounds.width-width)<=1,'module width '+width);
+              assert.ok(Math.abs(bounds.x)<=1,'module left edge '+width);
+              await page.locator('#moduleDialog').evaluate(d=>d.close());
+              console.log('PASS full-width module dialog at '+width);
               await page.evaluate(code=>{
                 const run=new Function(code+';return openTest');
                 window.testTaking=null;
