@@ -25,9 +25,26 @@ jobs:
           const funcs=['shuffleIndices','displayOptionText','openTest'].map(n=>js.split('\n').find(l=>l.startsWith('function '+n+'('))).join('\n');
           const browser=await chromium.launch();
           try {
-            for(const width of [390,1280]){
+            for(const width of [320,390,768,1280]){
               const page=await browser.newPage({viewport:{width,height:844}});
               await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
+              await page.evaluate(()=>{
+                document.querySelectorAll('main > section').forEach(s=>s.hidden=true);
+                document.getElementById('admin').hidden=false;
+              });
+              assert.equal(await page.locator('.adminnav button').count(),5);
+              const quick=await page.locator('[data-quick-tab]').count();
+              assert.equal(quick,4);
+              assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('[data-quick-tab]')).every(b=>!!document.querySelector('.adminnav button[data-tab="'+b.dataset.quickTab+'"]'))),true);
+              assert.equal(await page.locator('main > header').evaluate(e=>getComputedStyle(e).backgroundImage.includes('data:image/svg+xml')),true);
+              assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'admin horizontal overflow at '+width);
+              await page.evaluate(()=>{
+                document.getElementById('admin').hidden=true;
+                document.getElementById('student').hidden=false;
+              });
+              for(const id of ['homeTab','catalogTab','learningTab','profileTab'])assert.equal(await page.locator('#'+id).count(),1);
+              assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'student horizontal overflow at '+width);
+              console.log('PASS static admin/student shell at width '+width);
               await page.evaluate(code=>{
                 const run=new Function(code+';return openTest');
                 window.testTaking=null;

@@ -170,7 +170,7 @@ async function generate(params,signal) {
   const metadata = !open || mode === 'probe-model' ? await checkModel(open,config,signal) : null;
   if (mode === 'probe-model') return success;
   const structured=!open&&mode==='module'?structuredModule(params):null;
-  const prompt = promptFor(params)+(structured?.style?'\nPENTING: material harus berupa objek JSON sesuai responseSchema, bukan string JSON, tanpa prefix PAKKOM. Isi kartu dan panel secara lengkap.':'');
+  const prompt = promptFor(params)+(structured?.style?'\nPENTING: material harus berupa objek JSON sesuai responseSchema, bukan string JSON, tanpa prefix PAKKOM. Untuk sketchnote, gunakan 5–8 kartu bermakna: konsep inti, penjelasan, contoh bertahap, kesalahan umum, dan rangkuman. Pilih jenis kartu sesuai materi. Untuk komik, gunakan 4–6 panel dengan alur masalah, penjelasan, contoh dan kesimpulan. Gunakan notasi matematika Unicode jika sesuai, tanpa mengubah makna rumus.':'');
   const json = mode !== 'probe-text';
   const budget = mode.startsWith('probe-') ? 1024 : mode === 'outline' ? 2048 : mode === 'module' ? 8192 : mode === 'assessment' ? 4096 : 16384;
   const payload = open ? {
@@ -209,7 +209,15 @@ async function generate(params,signal) {
   if (mode==='assessment' && Array.isArray(draft?.questions)) {
     for (const q of draft.questions) if(q && typeof q.answer==='string') q.answer=q.answer.trim().toUpperCase();
   }
-  if(structured?.style && draft?.material && typeof draft.material==='object') draft.material='PAKKOM_'+structured.style+'_V1\n'+JSON.stringify(draft.material);
+  if(structured?.style){
+    const v=draft?.material;
+    const cards=v?.cards, panels=v?.panels;
+    const validCards=Array.isArray(cards)&&cards.length>=1&&cards.length<=12&&cards.every(c=>['concept','formula','example','tip','summary','process','comparison'].includes(c?.type)&&text(c.title,160)&&text(c.text,4000));
+    const validPanels=Array.isArray(panels)&&panels.length>=2&&panels.length<=8&&panels.every(p=>['teacher','studentA','studentB'].includes(p?.character)&&['happy','curious','thinking'].includes(p.expression)&&['classroom','outdoor','study'].includes(p.scene)&&text(p.dialogue,500));
+    if(!text(v?.title,200)||(structured.style!=='COMIC'&&!validCards)||(structured.style!=='SKETCH'&&!validPanels))
+      throw new ApiError(502,'Struktur materi visual tidak lengkap atau tidak valid.', 'visual-schema');
+    draft.material='PAKKOM_'+structured.style+'_V1\n'+JSON.stringify(v);
+  }
   if (!validDraft(draft,params)) {
     if(mode==='assessment'){
       const rows=draft?.questions;
