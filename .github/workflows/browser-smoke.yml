@@ -38,6 +38,21 @@ jobs:
               assert.equal(await page.locator('#status').isVisible(),true);
               await page.evaluate(()=>{document.body.dataset.view='admin';document.getElementById('login').hidden=true;document.getElementById('status').textContent='';});
               console.log('PASS premium login layout and visible error at '+width);
+              const itemSource=js.match(/function item\(title,desc,fn,danger=false\)\{[\s\S]*?\}function options\(labels\)/)?.[0].replace(/function options\(labels\)$/,'');
+              assert.ok(itemSource,'workspace item function');
+              const iconResult=await page.evaluate(code=>{
+                const menu=document.createElement('div');
+                const button=()=>document.createElement('button'),heading=t=>Object.assign(document.createElement('h3'),{textContent:t}),paragraph=t=>Object.assign(document.createElement('p'),{textContent:t});
+                const item=new Function('menu','button','heading','paragraph',code+';return item')(menu,button,heading,paragraph);
+                const labels=['Materi pembelajaran','Evaluasi','Peserta & progres','Buku kerja','Sertifikat','Pengaturan kursus','Reset pembelajaran','← Menu kursus','Buat tugas buku kerja','Periksa tugas','Monitoring buku kerja','Peserta','Monitoring','Template sertifikat','Edit','Checklist publikasi','Pratinjau struktur','Duplikasi lengkap','Ekspor backup','Reset individu / kelas','Reset seluruh peserta'];
+                for(const label of labels)item(label,'',()=>{},label.startsWith('Reset'));
+                document.body.append(menu);
+                const icons=[...menu.querySelectorAll('.workspaceGlyph svg')];
+                const result={count:icons.length,unique:new Set(icons.map(e=>e.querySelector('path').getAttribute('d'))).size,allSized:icons.every(e=>e.getBoundingClientRect().width===22&&e.getBoundingClientRect().height===22),hidden:icons.every(e=>e.parentElement.getAttribute('aria-hidden')==='true')};
+                menu.remove();return result;
+              },itemSource);
+              assert.deepEqual(iconResult,{count:21,unique:21,allSized:true,hidden:true});
+              console.log('PASS 21 semantic workspace icons at '+width);
               await page.evaluate(()=>{
                 document.querySelectorAll('main > section').forEach(s=>s.hidden=true);
                 document.getElementById('admin').hidden=false;
