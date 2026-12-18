@@ -128,3 +128,19 @@ moduleHarness.switchCourse('course-b');
 await moduleHarness.renderModules();
 if(getDetails().open)throw Error('Expanded module leaked across courses');
 console.log('PASS module expansion persistence and course isolation');
+
+
+/* Exercise actual material save handler with synthetic Firestore batch. */
+const saveLine=js.split('\n').find(l=>l.startsWith("$('materialForm').onsubmit="));
+if(!saveLine)throw Error('Missing material save handler');
+const fields={mt:{value:'Salinan'},mo:{value:'2'},ms:{value:'draft'},materialMinutes:{value:'0'},moduleCover:{value:''},materialForm:{},materialDialog:{close(){}}};
+const saved=[];
+const siblings=[{id:'a',ref:{id:'a'},data:()=>({order:1})},{id:'b',ref:{id:'b'},data:()=>({order:2})},{id:'c',ref:{id:'c'},data:()=>({order:2})}];
+const saveHarness=new Function('fields','siblings','saved',`
+const $=id=>fields[id],materialKind='module',materialRef=null,materialParent={},db={};
+const sorted=q=>q.docs,getDocs=async()=>({docs:siblings}),doc=()=>({id:'new'}),renderModules=async()=>{},alert=msg=>{throw Error(msg)};
+const writeBatch=()=>({set:(r,v,o)=>saved.push([r.id,v.order,o.merge]),update:(r,v)=>saved.push([r.id,v.order]),commit:async()=>{}});
+`+saveLine+';return fields.materialForm.onsubmit;')(fields,siblings,saved);
+await saveHarness({preventDefault(){},target:{querySelector:()=>({disabled:false})}});
+if(JSON.stringify(saved)!==JSON.stringify([['new',2,true],['b',3],['c',4]]))throw Error('Material ordering regression '+JSON.stringify(saved));
+console.log('PASS material insertion and duplicate order normalization');
