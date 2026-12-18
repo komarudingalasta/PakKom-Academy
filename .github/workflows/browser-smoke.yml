@@ -28,6 +28,16 @@ jobs:
             for(const width of [320,390,768,1280]){
               const page=await browser.newPage({viewport:{width,height:844}});
               await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
+              await page.evaluate(()=>{document.body.dataset.view='login';document.getElementById('boot').hidden=true;document.getElementById('login').hidden=false;document.getElementById('status').textContent='';});
+              assert.equal(await page.locator('#google').isVisible(),true);
+              assert.equal(await page.locator('#google svg').count(),1);
+              assert.equal(await page.locator('#sessionPanel').isVisible(),false);
+              assert.equal(await page.locator('main > header').isVisible(),false);
+              assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'login overflow '+width);
+              await page.locator('#status').evaluate(e=>e.textContent='Login gagal: synthetic test');
+              assert.equal(await page.locator('#status').isVisible(),true);
+              await page.evaluate(()=>{document.body.dataset.view='admin';document.getElementById('login').hidden=true;document.getElementById('status').textContent='';});
+              console.log('PASS premium login layout and visible error at '+width);
               await page.evaluate(()=>{
                 document.querySelectorAll('main > section').forEach(s=>s.hidden=true);
                 document.getElementById('admin').hidden=false;
