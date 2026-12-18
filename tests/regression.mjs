@@ -84,3 +84,18 @@ const render=new Function('document','certificateImage','crypto',certSource+';re
 const cert=await render({id:'test-course',data:()=>({title:'Test course',minutes:60})},{name:'Test Student',nis:'123'},null);
 if(canvas.width!==1684||canvas.height!==1190||!cert.number.startsWith('PKA-')||!calls.some(c=>c[0]==='ellipse')||!calls.some(c=>c[0]==='text'&&c[1]==='Test Student'))throw Error('Certificate rendering contract');
 console.log('PASS Midnight Batik certificate canvas geometry and identity');
+
+
+/* Test real math formatter and safe DOM rendering, without Firebase. */
+const mathStart=js.indexOf('function formatMathText('),mathEnd=js.indexOf('function paragraph(',mathStart);
+if(mathStart<0||mathEnd<0)throw Error('Missing math renderer');
+class MathNode{constructor(tag){this.tag=tag;this.children=[];}append(...nodes){this.children.push(...nodes);}}
+const mathDoc={createElement:tag=>new MathNode(tag),createTextNode:text=>({text})};
+const math=new Function('document',js.slice(mathStart,mathEnd)+';return {formatMathText,appendMathText}')(mathDoc);
+for(const [input,expected] of [['x^2','x²'],['10^{-3}','10⁻³'],['a^(12)','a¹²'],['x^2.5','x^2.5']]){
+ if(math.formatMathText(input)!==expected)throw Error('Math exponent: '+input);
+}
+const mathRoot=new MathNode('p');
+math.appendMathText(mathRoot,'\\frac{1}{2} + \\sqrt{9} + x^{n+1} <img src=x>');
+if(!mathRoot.children.some(n=>n.className==='mathFraction'&&n.children[0].textContent==='1'&&n.children[1].textContent==='2')||!mathRoot.children.some(n=>n.className==='mathRoot')||!mathRoot.children.some(n=>n.tag==='sup'&&n.textContent==='n+1')||!mathRoot.children.some(n=>n.text?.includes('<img src=x>')))throw Error('Math DOM safety or rendering');
+console.log('PASS math exponent, fraction, root, symbolic power and literal HTML safety');
