@@ -72,3 +72,15 @@ console.log('PASS actual exam renderer: four shuffle combinations and original a
 `)();
 
 new Function(visualSource+`const v={title:'Gabungan',cards:[{type:'concept',title:'Konsep',text:'Penjelasan'}],panels:[{character:'teacher',expression:'happy',scene:'classroom',dialogue:'Halo'},{character:'studentA',expression:'curious',scene:'study',dialogue:'Mengapa?'}]};const body='PAKKOM_MIXED_V1\\n'+JSON.stringify(v);if(!parseMixed(body)||checkVisualMaterial(body,'mixed')!==body)throw Error('mixed format');let rejected=false;try{checkVisualMaterial('PAKKOM_MIXED_V1\\n{}','text')}catch{rejected=true}if(!rejected)throw Error('invalid mixed accepted');console.log('PASS mixed format and malformed rejection');`)();
+
+
+/* Exercise the actual certificate canvas renderer with a recording canvas. */
+const certSource=js.split('\n').find(l=>l.startsWith('async function certificateCanvas('));
+if(!certSource)throw Error('Missing certificate renderer');
+const calls=[];
+const ctx={fillRect:(...a)=>calls.push(['fillRect',...a]),strokeRect:(...a)=>calls.push(['strokeRect',...a]),beginPath(){},ellipse:(...a)=>calls.push(['ellipse',...a]),stroke(){},moveTo(){},lineTo(){},measureText:s=>({width:String(s).length*15}),fillText:(...a)=>calls.push(['text',...a]),drawImage(){}};
+const canvas={getContext:()=>ctx};
+const render=new Function('document','certificateImage','crypto',certSource+';return certificateCanvas')({createElement:()=>canvas},async()=>null,(await import('node:crypto')).webcrypto);
+const cert=await render({id:'test-course',data:()=>({title:'Test course',minutes:60})},{name:'Test Student',nis:'123'},null);
+if(canvas.width!==1684||canvas.height!==1190||!cert.number.startsWith('PKA-')||!calls.some(c=>c[0]==='ellipse')||!calls.some(c=>c[0]==='text'&&c[1]==='Test Student'))throw Error('Certificate rendering contract');
+console.log('PASS Midnight Batik certificate canvas geometry and identity');
