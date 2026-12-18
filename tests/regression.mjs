@@ -99,3 +99,32 @@ const mathRoot=new MathNode('p');
 math.appendMathText(mathRoot,'\\frac{1}{2} + \\sqrt{9} + x^{n+1} <img src=x>');
 if(!mathRoot.children.some(n=>n.className==='mathFraction'&&n.children[0].textContent==='1'&&n.children[1].textContent==='2')||!mathRoot.children.some(n=>n.className==='mathRoot')||!mathRoot.children.some(n=>n.tag==='sup'&&n.textContent==='n+1')||!mathRoot.children.some(n=>n.text?.includes('<img src=x>')))throw Error('Math DOM safety or rendering');
 console.log('PASS math exponent, fraction, root, symbolic power and literal HTML safety');
+
+
+/* Exercise actual module renderer across refresh and course changes. */
+const moduleSource=js.split('\n').find(l=>l.startsWith('async function renderModules('));
+if(!moduleSource)throw Error('Missing module renderer');
+class ModuleNode{
+ constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.open=false;}
+ append(...nodes){this.children.push(...nodes);}
+ replaceChildren(){this.children=[];}
+ querySelectorAll(){return this.children.flatMap(n=>n.children||[]).filter(n=>n.tag==='details'&&n.open&&n.dataset.moduleId);}
+}
+const moduleList=new ModuleNode('div');
+const sampleModule={id:'m1',ref:'m1',data:()=>({order:1,title:'Aljabar',state:'draft'})};
+const moduleHarness=new Function('list','sample',moduleSource+`
+let moduleCourse={id:'course-a',ref:'course-a'};
+const $=()=>list,document={createElement:t=>new ModuleNode(t)},collection=(ref,name)=>name,
+getDocs=async name=>({docs:name==='modules'?[sample]:[],empty:name!=='modules'}),
+sorted=q=>q.docs,heading=()=>new ModuleNode('h3'),paragraph=()=>new ModuleNode('p'),button=()=>new ModuleNode('button'),orderControls=()=>new ModuleNode('div');
+return {renderModules,switchCourse:id=>{moduleCourse={id,ref:id};}};
+`.replace('new ModuleNode','new list.constructor').replaceAll('new ModuleNode','new list.constructor'))(moduleList,sampleModule);
+await moduleHarness.renderModules();
+const getDetails=()=>moduleList.children[0].children.find(n=>n.tag==='details');
+getDetails().open=true;
+await moduleHarness.renderModules();
+if(!getDetails().open)throw Error('Expanded module lost on refresh');
+moduleHarness.switchCourse('course-b');
+await moduleHarness.renderModules();
+if(getDetails().open)throw Error('Expanded module leaked across courses');
+console.log('PASS module expansion persistence and course isolation');
