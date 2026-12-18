@@ -31,6 +31,12 @@ jobs:
               await page.evaluate(()=>{document.body.dataset.view='login';document.getElementById('boot').hidden=true;document.getElementById('login').hidden=false;document.getElementById('status').textContent='';});
               assert.equal(await page.locator('#google').isVisible(),true);
               assert.equal(await page.locator('#google svg').count(),1);
+              assert.equal(await page.locator('#login').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 28, 51)');
+              assert.equal(await page.locator('#login .loginHero').evaluate(e=>getComputedStyle(e).backgroundImage.includes('data:image/svg+xml')),true);
+              assert.equal(await page.locator('#login button').count(),1);
+              assert.equal(await page.locator('.loginFeatures>div').evaluateAll(es=>es.length===3&&es.every(e=>{const s=getComputedStyle(e);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopWidth==='0px'&&s.pointerEvents==='none'&&s.boxShadow==='none'})),true);
+              assert.equal(await page.locator('.loginFeatures svg').first().evaluate(e=>getComputedStyle(e).color),'rgb(223, 193, 139)');
+              console.log('PASS Midnight Batik login and noninteractive features at '+width);
               assert.equal(await page.locator('#sessionPanel').isVisible(),false);
               assert.equal(await page.locator('main > header').isVisible(),false);
               assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'login overflow '+width);
